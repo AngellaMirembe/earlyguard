@@ -1,0 +1,22 @@
+{
+  "plugin_slug": "agriculture",
+  "name": "EarlyGuard Agriculture Micro-Climate & Crop Protection",
+  "version": "0.5.0-proof",
+  "pilot_partner": "Mountains of the Moon University (MMU) Coffee & Cocoa Testbed",
+  "shared_edge_encoder": "earlyguard_sensor_encoder_v1.mindir",
+  "adapter_weights": "agri_coffee_cocoa_adapter_v05.mindir",
+  "onboarding_effort_target": "<= 7 days, <= 500 labelled samples",
+  "sensor_card": {
+    "metrics": [
+      {"name": "soil_moisture", "unit": "%", "min": 0, "max": 100},
+      {"name": "temperature", "unit": "C", "min": -5, "max": 55},
+      {"name": "humidity", "unit": "%", "min": 0, "max": 100}
+    ],
+    "sampling_interval_minutes": 15
+  },
+  "alert_thresholds": {
+    "blight_humidity_pct": 85.0,
+    "drought_soil_moisture_pct": 28.0
+  },
+  "languages": ["en", "ttj", "lhx"]
+}

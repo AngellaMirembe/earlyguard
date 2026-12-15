@@ -1,0 +1,79 @@
+{
+  "trained_at": "2026-12-11T10:22:22.895887+00:00",
+  "version": "1.2.0-calibrated-3hazard",
+  "active_hazards": [
+    "flood",
+    "landslide",
+    "road_crash"
+  ],
+  "dataset_provenance": "Synthetic Rwenzori physical calibration corpus (800 train / 200 val per model; pending field pilot validation)",
+  "is_scientifically_validated": false,
+  "color_coding_policy": {
+    "flood_and_landslide": {
+      "green": "normal",
+      "orange": "moderate",
+      "red": "critical"
+    },
+    "road_crash": {
+      "green": "normal",
+      "orange": "non_critical_accident",
+      "red": "critical_accident"
+    }
+  },
+  "models": {
+    "flood": {
+      "features": [
+        "river_level_norm",
+        "rainfall_norm",
+        "soil_moisture_norm",
+        "level_rain_interaction"
+      ],
+      "weights": [
+        3.20387,
+        0.91052,
+        0.61293,
+        1.23365
+      ],
+      "bias": 0.09988,
+      "train_mae_m": 0.106,
+      "val_mae_m": 0.1138,
+      "val_color_band_accuracy": 0.955
+    },
+    "landslide": {
+      "features": [
+        "soil_moisture_norm",
+        "ground_tilt_norm",
+        "rainfall_norm",
+        "saturation_tilt_interaction"
+      ],
+      "weights": [
+        2.91919,
+        3.06659,
+        2.28013,
+        3.93192
+      ],
+      "bias": -5.09817,
+      "train_accuracy": 0.9213,
+      "val_accuracy": 0.955,
+      "val_f1": 0.9596
+    },
+    "motorcycle_crash": {
+      "features": [
+        "peak_g_norm",
+        "tilt_deg_norm",
+        "speed_drop_norm",
+        "impact_energy_proxy"
+      ],
+      "weights": [
+        6.21533,
+        -0.24614,
+        -0.56081,
+        3.66781
+      ],
+      "bias": -4.02197,
+      "train_accuracy": 0.9688,
+      "val_accuracy": 0.955,
+      "val_f1": 0.9627
+    }
+  }
+}

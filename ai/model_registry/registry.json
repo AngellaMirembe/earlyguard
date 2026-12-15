@@ -1,0 +1,33 @@
+{
+  "registry_version": "1.0.0",
+  "honesty_statement": "All models below are prototype/demo-calibrated adapters. None are claimed as scientifically field-validated until field pilots and independent hydrological/geotechnical reviews conclude.",
+  "models": [
+    {
+      "name": "EarlyGuard FloodForecaster-Hybrid",
+      "version": "0.9.0-prototype",
+      "hazard": "flood",
+      "engine_type": "hybrid_physics_ml",
+      "target_runtime": "MindSpore Lite (Ascend 310B) + Python fallback",
+      "forecast_horizon_hours": "1-6",
+      "field_validated": false
+    },
+    {
+      "name": "EarlyGuard SlopeRisk-Classifier",
+      "version": "0.9.0-prototype",
+      "hazard": "landslide",
+      "engine_type": "rule_based",
+      "target_runtime": "MindSpore Adapter + Python rule engine",
+      "field_validated": false
+    },
+    {
+      "name": "EarlyGuard MotoCrash-2Stage",
+      "version": "0.9.0-prototype",
+      "hazard": "road_crash",
+      "engine_type": "hybrid_physics_ml",
+      "stage1": "TinyML MCU IMU Anomaly Trigger",
+      "stage2": "Ascend 310B / Cloud Verification & Severity Estimator",
+      "cancel_window_seconds": 30,
+      "field_validated": false
+    }
+  ]
+}

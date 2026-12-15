@@ -1,0 +1,30 @@
+# Python & Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Environment secrets & local databases
+.env
+backend/.env
+*.db
+*.sqlite
+*.sqlite3
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Android signing keys & build artifacts (NEVER commit private keys)
+*.jks
+*.keystore
+mobile/android/key.properties
+android_apk_builder/build/
+mobile/build/
+mobile/.dart_tool/
+mobile/android/.gradle/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
