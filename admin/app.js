@@ -319,55 +319,284 @@ function renderIncidentsTable(rows, limit = 25) {
   </table></div>`;
 }
 
+const COUNTRY_FOCUS = {
+  UG: { center: [1.3733, 32.2903], zoom: 7, name: "Uganda" },
+  KE: { center: [0.0236, 37.9062], zoom: 6, name: "Kenya" },
+  RW: { center: [-1.9403, 29.8739], zoom: 8, name: "Rwanda" },
+  TZ: { center: [-6.3690, 34.8888], zoom: 6, name: "Tanzania" },
+  CD: { center: [-4.0383, 21.7587], zoom: 5, name: "DR Congo" },
+  GLOBAL: { center: [0.42, 30.15], zoom: 4, name: "Global" },
+};
+
+// Front-end reference points for each country. Live API points are merged too,
+// but both are filtered by these bounds so selecting Kenya really shows Kenya.
+const COUNTRY_POINTS = {
+  UG: {
+    bounds: [[-0.20, 29.55], [1.45, 31.25]],
+    points: [
+      { id: "ug-nyamwamba", hazard_type: "flood", title: "River Nyamwamba — Kilembe", lat: 0.1975, lng: 30.0420, severity: "high", metric_summary: "3.62 m river level" },
+      { id: "ug-mpanga", hazard_type: "flood", title: "River Mpanga — Fort Portal", lat: 0.6688, lng: 30.2758, severity: "low", metric_summary: "1.24 m river level" },
+      { id: "ug-bubukwanga", hazard_type: "landslide", title: "Bubukwanga Ridge — Kasese", lat: 0.7042, lng: 30.0495, severity: "moderate", metric_summary: "73% soil moisture" },
+      { id: "ug-kasese-road", hazard_type: "road_crash", title: "Fort Portal–Kasese Road Black Spot", lat: 0.4210, lng: 30.1100, severity: "high", metric_summary: "Crash corridor" },
+    ],
+  },
+  KE: {
+    bounds: [[-5.10, 33.50], [5.50, 42.10]],
+    points: [
+      { id: "ke-nairobi-river", hazard_type: "flood", title: "Nairobi River — Nairobi", lat: -1.2868, lng: 36.8172, severity: "high", metric_summary: "Urban flood zone" },
+      { id: "ke-thika-road", hazard_type: "road_crash", title: "Thika Road Black Spot — Nairobi", lat: -1.0490, lng: 36.9080, severity: "moderate", metric_summary: "Crash corridor" },
+      { id: "ke-kiamunyi", hazard_type: "landslide", title: "Kiamunyi Slope — Nakuru", lat: -0.2490, lng: 36.0700, severity: "moderate", metric_summary: "Unstable slope" },
+      { id: "ke-kisumu", hazard_type: "flood", title: "Kisumu Lakeshore — Lake Victoria", lat: -0.0917, lng: 34.7680, severity: "low", metric_summary: "Lakeshore monitoring" },
+      { id: "ke-mombasa", hazard_type: "flood", title: "Mombasa Creek — Mombasa", lat: -4.0435, lng: 39.6682, severity: "low", metric_summary: "Tidal flood watch" },
+    ],
+  },
+  RW: {
+    bounds: [[-2.84, 28.86], [-1.05, 30.85]],
+    points: [
+      { id: "rw-nyabugogo", hazard_type: "flood", title: "Nyabugogo Flood Plain — Kigali", lat: -1.9441, lng: 30.0619, severity: "high", metric_summary: "River flood zone" },
+      { id: "rw-sabyinyo", hazard_type: "landslide", title: "Mount Sabyinyo Slope — Ruhengeri", lat: -1.4070, lng: 29.6480, severity: "moderate", metric_summary: "Volcanic slope" },
+      { id: "rw-rubavu-road", hazard_type: "road_crash", title: "Kigali–Rubavu Road Black Spot", lat: -1.7200, lng: 29.8000, severity: "low", metric_summary: "Crash corridor" },
+    ],
+  },
+  TZ: {
+    bounds: [[-11.75, 29.35], [-0.95, 40.45]],
+    points: [
+      { id: "tz-msimbazi", hazard_type: "flood", title: "Msimbazi Flood Plain — Dar es Salaam", lat: -6.7924, lng: 39.2083, severity: "high", metric_summary: "Urban flood zone" },
+      { id: "tz-usambara", hazard_type: "landslide", title: "Usambara Slope — Tanga", lat: -4.7500, lng: 38.3200, severity: "moderate", metric_summary: "Unstable slope" },
+      { id: "tz-morogoro-road", hazard_type: "road_crash", title: "Dar es Salaam–Morogoro Road Black Spot", lat: -6.8500, lng: 39.3000, severity: "moderate", metric_summary: "Crash corridor" },
+    ],
+  },
+  CD: {
+    bounds: [[-5.50, 12.00], [5.50, 31.50]],
+    points: [
+      { id: "cd-beni-river", hazard_type: "flood", title: "Beni River Floodplain", lat: 0.4970, lng: 29.4620, severity: "high", metric_summary: "River flood zone" },
+      { id: "cd-virunga", hazard_type: "landslide", title: "Virunga Slope — Goma", lat: -1.6580, lng: 29.2200, severity: "moderate", metric_summary: "Volcanic slope" },
+      { id: "cd-beni-buta", hazard_type: "road_crash", title: "Beni–Buta Road Black Spot", lat: 1.0500, lng: 29.4500, severity: "low", metric_summary: "Crash corridor" },
+    ],
+  },
+};
+
+function inFocusBounds(lat, lng, cc) {
+  const cfg = COUNTRY_POINTS[cc];
+  const la = Number(lat), lo = Number(lng);
+  if (!cfg || !Number.isFinite(la) || !Number.isFinite(lo)) return !cfg; // no bounds = accept
+  return la >= cfg.bounds[0][0] && la <= cfg.bounds[1][0] && lo >= cfg.bounds[0][1] && lo <= cfg.bounds[1][1];
+}
+
+let mapUserLoc = null;
+let mapLocRequested = false;
+let mapPlotted = [];
+let mapSelectedId = null;
+let mapLastContainer = null;
+let mapLastGrid = null;
+
+function hazardLabel(type) {
+  return type === "flood" ? "Flood-prone area" : type === "landslide" ? "Landslide-prone area" : "Road crash hotspot";
+}
+function hazardIcon(type) { return type === "flood" ? "flood" : type === "landslide" ? "landslide" : "crash"; }
+function riskLabel(band) {
+  const b = String(band || "").toLowerCase();
+  if (/critical|\bhigh\b|\bred\b/.test(b)) return "High";
+  if (/moderate|\bmedium\b|\borange\b|\bamber\b|\byellow\b|\bwatch\b/.test(b)) return "Moderate";
+  return "Low";
+}
+function riskBandKey(band) {
+  const b = String(band || "").toLowerCase();
+  if (/critical|\bhigh\b|\bred\b/.test(b)) return "red";
+  if (/moderate|\bmedium\b|\borange\b|\bamber\b|\byellow\b|\bwatch\b/.test(b)) return "amber";
+  return "green";
+}
+function distKm(aLat, aLng, bLat, bLng) {
+  const R = 6371, toRad = d => d * Math.PI / 180;
+  const dLat = toRad(bLat - aLat), dLng = toRad(bLng - aLng);
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+function fmtDist(km) { return km < 1 ? `${Math.round(km * 1000)} m away` : `${km.toFixed(1)} km away`; }
+
+function renderMapLocationList(gridId) {
+  const g = document.getElementById(gridId);
+  if (!g) return;
+  const sel = mapPlotted.find(p => p.id === mapSelectedId);
+  const cc = document.getElementById("country-select")?.value || "UG";
+  const cName = (COUNTRY_FOCUS[cc] || COUNTRY_FOCUS.UG).name;
+  const locNote = mapUserLoc
+    ? `Your location: ${mapUserLoc.lat.toFixed(4)}°, ${mapUserLoc.lng.toFixed(4)}°`
+    : `<button class="btn btn-sm" onclick="requestMapUserLocation()">Use my location</button> <span class="muted">to see distance from you</span>`;
+
+  const detail = sel ? (() => {
+    const risk = riskLabel(sel.b);
+    const rk = riskBandKey(sel.b);
+    const away = mapUserLoc ? fmtDist(distKm(mapUserLoc.lat, mapUserLoc.lng, sel.lat, sel.lng)) : "Allow location to see distance";
+    return `<div class="map-detail sev-${rk}">
+      <div class="map-detail-head">
+        <div style="display:flex;align-items:center;gap:10px;">
+          ${ico(hazardIcon(sel.type), 30)}
+          <div>
+            <strong style="font-size:14px;display:block;">${esc(sel.place)}</strong>
+            <span class="muted" style="font-size:11px;">${esc(sel.exact)}</span>
+          </div>
+        </div>
+        <button class="btn btn-sm" onclick="selectMapPoint(null)">Close</button>
+      </div>
+      <div class="map-detail-grid">
+        <div class="map-detail-item"><span class="muted">Disaster</span><strong>${esc(hazardLabel(sel.type))}</strong></div>
+        <div class="map-detail-item"><span class="muted">Risk level</span><span class="risk-pill risk-${rk}"><i></i>${risk}</span></div>
+        <div class="map-detail-item"><span class="muted">From your location</span><strong>${esc(away)}</strong></div>
+        <div class="map-detail-item"><span class="muted">Coordinates</span><strong>${Number(sel.lat).toFixed(4)}°, ${Number(sel.lng).toFixed(4)}°</strong></div>
+        ${sel.metric_summary ? `<div class="map-detail-item"><span class="muted">Measurement</span><strong>${esc(sel.metric_summary)}</strong></div>` : ""}
+      </div>
+    </div>`;
+  })() : `<div class="muted" style="padding:4px 2px;">Tap a location on the map or in the list to see its disaster and risk.</div>`;
+
+  const list = mapPlotted.length ? mapPlotted.map(p => {
+    const rk = riskBandKey(p.b);
+    const active = p.id === mapSelectedId ? "active" : "";
+    const away = mapUserLoc ? ` · ${fmtDist(distKm(mapUserLoc.lat, mapUserLoc.lng, p.lat, p.lng))}` : "";
+    return `<div class="mini-card map-loc-item sev-${rk} ${active}" onclick="selectMapPoint('${esc(p.id)}')">
+      <div class="mini-top"><strong>${esc(p.place)}</strong><span class="risk-pill risk-${rk}"><i></i>${riskLabel(p.b)}</span></div>
+      <div class="muted" style="font-size:11px;">${esc(hazardLabel(p.type))}${esc(away)}</div>
+    </div>`;
+  }).join("") : `<div class="muted">No mapped locations for ${esc(cName)} with the current filter.</div>`;
+
+  g.innerHTML = `
+    <div class="map-detail-wrap">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <div class="muted" style="font-size:11.5px;">${locNote}</div>
+        <div class="muted" style="font-size:11.5px;">Country: <strong style="color:var(--text);">${esc(cName)}</strong></div>
+      </div>
+      ${detail}
+      <div class="sub-grid" style="margin-top:10px;">${list}</div>
+    </div>`;
+}
+
+window.selectMapPoint = (id) => {
+  mapSelectedId = id;
+  const p = mapPlotted.find(x => x.id === id);
+  if (p && activeMap) {
+    activeMap.flyTo([p.lat, p.lng], Math.max(activeMap.getZoom(), 12), { duration: 0.6 });
+    if (p._marker) p._marker.openPopup();
+  }
+  if (mapLastGrid) renderMapLocationList(mapLastGrid);
+};
+
+function showViewerMarker() {
+  if (!mapUserLoc || !activeMap) return;
+  L.circleMarker([mapUserLoc.lat, mapUserLoc.lng], { radius: 7, color: "#fff", weight: 2, fillColor: "#123B62", fillOpacity: 1 })
+    .bindTooltip("You are here", { direction: "top", offset: [0, -6] }).addTo(activeMapGroup || activeMap);
+}
+function autoMapUserLocation() {
+  if (mapLocRequested || mapUserLoc || !navigator.geolocation) return;
+  mapLocRequested = true;
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      mapUserLoc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      showViewerMarker();
+      if (mapLastGrid) renderMapLocationList(mapLastGrid);
+    },
+    () => { /* silent: the list still offers a manual "Use my location" button */ },
+    { enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 },
+  );
+}
+window.requestMapUserLocation = () => {
+  if (!navigator.geolocation) { alert("Location is not available on this device."); return; }
+  navigator.geolocation.getCurrentPosition((pos) => {
+    mapUserLoc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    mapLocRequested = true;
+    showViewerMarker();
+    if (mapLastGrid) renderMapLocationList(mapLastGrid);
+  }, () => alert("Could not get your location. Please allow location access."), { enableHighAccuracy: true, timeout: 8000 });
+};
+
 async function mountMap(containerId, showLocationGridId = null) {
   const el = document.getElementById(containerId);
   if (!el) return;
   if (activeMap) { try { activeMap.remove(); } catch {} activeMap = null; }
-  activeMap = L.map(containerId).setView([0.42, 30.15], 10);
+  const cc = document.getElementById("country-select")?.value || "UG";
+  const focus = COUNTRY_FOCUS[cc] || COUNTRY_FOCUS.UG;
+  activeMap = L.map(containerId).setView(focus.center, focus.zoom);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap" }).addTo(activeMap);
   activeMapGroup = L.layerGroup().addTo(activeMap);
+  mapLastContainer = containerId;
+  mapLastGrid = showLocationGridId;
+  autoMapUserLocation();
 
   const req = Array.from(mapFilters).join(",") || "floods,landslides,crashes";
   try {
-    const data = await api(`/hazards/map?layers=${req}`);
+    const data = await api(`/hazards/map?layers=${req}&country_code=${encodeURIComponent(cc)}`);
     const Lyr = data.layers || {};
     const bounds = [];
     const plotted = [];
     const seen = [];
+    const seenKeys = new Set();
     const shortPlace = s => String(s || "Location").replace(/\s*\(.*?\)\s*/g, "").split("—")[0].split("&")[0].trim().slice(0, 20);
 
     const addDot = (it, type, radM) => {
+      const la = Number(it.lat), lo = Number(it.lng);
+      if (!inFocusBounds(la, lo, cc)) return;
+      const place = it.title || it.name || "Location";
+      const dedupeKey = `${type}-${place.toLowerCase().replace(/[^a-z0-9]/g, "")}-${la.toFixed(2)}-${lo.toFixed(2)}`;
+      if (seenKeys.has(dedupeKey)) return;
+      seenKeys.add(dedupeKey);
+
       const b = it.color_band === "red" ? "red" : (it.color_band === "green" ? "green" : "orange");
-      const col = b === "red" ? "#D94D4D" : (b === "green" ? "#269B70" : "#D99A38");
-      const place = it.title || it.name || "Rwenzori";
-      const exact = it.exact_location || `${place} · ${Number(it.lat).toFixed(4)}°N, ${Number(it.lng).toFixed(4)}°E`;
-      const pre = type === "flood" ? "FLOOD" : (type === "landslide" ? "SLOPE" : "BODA");
-      const pop = `<strong>${esc(place)}</strong><br/>${sevPill(it.disaster_tag || b)}<br/><span style="font-size:11px;">${esc(exact)}</span>`;
-      L.circle([it.lat, it.lng], { radius: radM, color: col, fillColor: col, fillOpacity: 0.20, weight: 2 }).bindPopup(pop).addTo(activeMapGroup);
-      const tooClose = seen.some(p => Math.abs(p[0] - it.lat) < 0.13 && Math.abs(p[1] - it.lng) < 0.16);
-      if (!tooClose) seen.push([it.lat, it.lng]);
-      const mk = L.circleMarker([it.lat, it.lng], { radius: 8.5, color: "#fff", weight: 2.5, fillColor: col, fillOpacity: 1 }).bindPopup(pop).addTo(activeMapGroup);
+      const col = b === "red" ? "#D94D4D" : (b === "green" ? "#269B70" : "#F5C518");
+      const exact = it.exact_location || `${place} · ${la.toFixed(4)}°, ${lo.toFixed(4)}°`;
+      const pre = type === "flood" ? "FLOOD" : (type === "landslide" ? "SLOPE" : "CRASH");
+      const risk = riskLabel(it.disaster_tag || b);
+      const pop = `<strong>${esc(place)}</strong><br/><span style="font-size:11px;">${esc(hazardLabel(type))}</span><br/>Risk: <strong>${esc(risk)}</strong><br/>${it.metric_summary ? `<span style="font-size:11px;">${esc(it.metric_summary)}</span><br/>` : ""}<span style="font-size:11px;color:#5C6F84;">${esc(exact)}</span><br/><button class="btn btn-sm btn-teal" style="margin-top:6px;" onclick="selectMapPoint('${esc(String(type+'-'+(it.id||place)+'-'+la+'-'+lo))}')">View details</button>`;
+      L.circle([la, lo], { radius: radM, color: col, fillColor: col, fillOpacity: 0.18, weight: 2 }).addTo(activeMapGroup);
+      const tooClose = seen.some(p => Math.abs(p[0] - la) < 0.13 && Math.abs(p[1] - lo) < 0.16);
+      if (!tooClose) seen.push([la, lo]);
+      const mk = L.circleMarker([la, lo], { radius: 9, color: "#fff", weight: 2.5, fillColor: col, fillOpacity: 1 }).bindPopup(pop).addTo(activeMapGroup);
       mk.bindTooltip(`${pre} · ${shortPlace(place)}`, { permanent: !tooClose, direction: "top", offset: [0, -8], className: `map-tag map-tag-${b}` });
-      bounds.push([it.lat, it.lng]);
-      plotted.push({ type, b, place, exact, lat: it.lat, lng: it.lng, tag: it.disaster_tag || b });
+      const id = `${type}-${it.id || place}-${la}-${lo}`;
+      const point = { id, type, b: it.disaster_tag || b, place, exact, lat: la, lng: lo, metric_summary: it.metric_summary, _marker: mk };
+      mk.on("click", () => { mapSelectedId = id; if (mapLastGrid) renderMapLocationList(mapLastGrid); });
+      bounds.push([la, lo]);
+      plotted.push(point);
     };
 
     if (mapFilters.has("floods")) (Lyr.floods || []).forEach(z => addDot(z, "flood", Math.max(1100, (z.radius_km || 2) * 1000)));
     if (mapFilters.has("landslides")) (Lyr.landslides || []).forEach(z => addDot(z, "landslide", Math.max(1100, (z.radius_km || 2) * 1000)));
     if (mapFilters.has("crashes")) (Lyr.crashes || []).forEach(c => addDot(c, "crash", c.color_band === "red" ? 1050 : 650));
-    if (bounds.length) activeMap.fitBounds(L.latLngBounds(bounds), { padding: [36, 36], maxZoom: 10 });
+
+    // Reference points make the selected country useful even before live sensors are deployed there.
+    (COUNTRY_POINTS[cc]?.points || []).forEach(p => {
+      const type = p.hazard_type === "road_crash" ? "crash" : p.hazard_type;
+      const layer = type === "crash" ? "crashes" : `${type}s`;
+      if (!mapFilters.has(layer)) return;
+      const band = p.severity === "high" ? "red" : (p.severity === "moderate" ? "orange" : "green");
+      const radius = band === "red" ? 3.8 : (band === "orange" ? 2.4 : 1.3);
+      addDot({
+        id: p.id,
+        title: p.title,
+        exact_location: `${p.title} · ${Number(p.lat).toFixed(4)}°, ${Number(p.lng).toFixed(4)}°`,
+        lat: p.lat,
+        lng: p.lng,
+        color_band: band,
+        disaster_tag: `${hazardLabel(type).toUpperCase()} · ${riskLabel(band).toUpperCase()}`,
+        radius_km: radius,
+        metric_summary: p.metric_summary,
+      }, type, type === "crash" ? (band === "red" ? 1050 : 650) : Math.max(1100, radius * 1000));
+    });
+
+    mapPlotted = plotted;
+    if (plotted.length) {
+      activeMap.fitBounds(L.latLngBounds(bounds), { padding: [36, 36], maxZoom: 11 });
+    } else {
+      activeMap.setView(focus.center, focus.zoom);
+    }
+    showViewerMarker();
     setTimeout(() => { try { activeMap && activeMap.invalidateSize(); } catch {} }, 180);
 
+    if (showLocationGridId) renderMapLocationList(showLocationGridId);
+  } catch {
     if (showLocationGridId) {
       const g = document.getElementById(showLocationGridId);
-      if (g) {
-        g.innerHTML = plotted.map(p => `<div class="mini-card sev-${bandKey(p.b)}" style="cursor:pointer;" onclick="activeMap && activeMap.flyTo([${p.lat},${p.lng}], 13)">
-          <div class="mini-top"><strong>${esc(p.place)}</strong>${sevPill(p.tag)}</div>
-          <div class="muted" style="font-size:11px;">${esc(p.exact)}</div>
-        </div>`).join("");
-      }
+      if (g) g.innerHTML = `<div class="muted">Map data could not be loaded for ${esc(focus.name)}. Check connection and try again.</div>`;
     }
-  } catch {}
+  }
 }
 
 window.toggleMapFilter = (layer) => {
@@ -377,14 +606,19 @@ window.toggleMapFilter = (layer) => {
 
 function mapControlsHtml() {
   const btn = (id, lbl) => `<button class="btn btn-sm ${mapFilters.has(id) ? "btn-teal" : ""}" onclick="toggleMapFilter('${id}')">${lbl}</button>`;
-  return `<div style="display:flex;gap:6px;flex-wrap:wrap;">${btn("floods", "Floods")}${btn("landslides", "Landslides")}${btn("crashes", "Road Crashes")}</div>`;
+  const cc = document.getElementById("country-select")?.value || "UG";
+  const cName = (COUNTRY_FOCUS[cc] || COUNTRY_FOCUS.UG).name;
+  return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+    <span class="country-chip">${esc(cName)}</span>
+    ${btn("floods", "Floods")}${btn("landslides", "Landslides")}${btn("crashes", "Road Crashes")}
+  </div>`;
 }
 function mapLegendHtml() {
   return `<div class="map-legend">
-    <span><span class="dot" style="background:#269B70;"></span> Normal</span>
-    <span><span class="dot" style="background:#D99A38;"></span> Moderate / Non-Critical</span>
-    <span><span class="dot" style="background:#D94D4D;"></span> Critical</span>
-    <span class="muted">· Strictly Floods, Landslides &amp; Road Crashes</span>
+    <span><span class="dot" style="background:#269B70;"></span> Low</span>
+    <span><span class="dot" style="background:#F5C518;"></span> Moderate</span>
+    <span><span class="dot" style="background:#D94D4D;"></span> High</span>
+    <span class="muted">· Floods, landslides &amp; road crashes</span>
   </div>`;
 }
 
@@ -455,51 +689,35 @@ async function renderActivePage() {
 
     // 2. COMMUNITY HOME (Section 4A — Mobile-First)
     if (activePage === "comm_home") {
-      const [sum, alerts, dash] = await Promise.all([
-        api("/ops/role-summary"), api(`/alerts?lang=${lang}`), api(`/hazards/dashboard?lang=${lang}`),
+      const [sum, alerts] = await Promise.all([
+        api("/ops/role-summary"), api(`/alerts?lang=${lang}`),
       ]);
-      const fl = dash.hazards?.flood || {};
-      const ls = dash.hazards?.landslide || {};
+      const activeAlerts = (alerts || []).filter(a => {
+        const st = String(a.status || "active").toLowerCase();
+        return !a.acknowledged && !["expired", "resolved", "cancelled", "inactive", "draft"].includes(st);
+      });
       ws.innerHTML = `
         <div class="sos-banner">
           <div style="display:flex;align-items:center;gap:12px;">
             ${ico("sos", 42)}
-            <div><strong style="font-size:16px;">Emergency SOS</strong><div style="font-size:12px;opacity:0.92;">Flood · Landslide · Road Crash</div></div>
+            <div><strong style="font-size:16px;">Emergency SOS</strong><div style="font-size:12px;opacity:0.92;">Sends a distress signal with your GPS location</div></div>
           </div>
           <button class="btn btn-lg" style="background:#fff;color:#B91C1C;border:none;" onclick="openSosModal()">ACTIVATE SOS</button>
         </div>
         ${renderKpiStrip(sum.kpis)}
         <div class="section-label">Quick Actions</div>
-        <div class="quick-grid">
-          <button class="quick-btn" onclick="navigate('report_hazard')">${ico("sensor", 30)}<span>Report Hazard</span></button>
-          <button class="quick-btn" onclick="navigate('safe_locations')">${ico("shelter", 30)}<span>Safe Places</span></button>
-          <button class="quick-btn" onclick="navigate('map')">${ico("map", 30)}<span>Risk Map</span></button>
-          <button class="quick-btn" onclick="navigate('messages')">${ico("message", 30)}<span>Help Message</span></button>
-          <button class="quick-btn" onclick="navigate('profile')">${ico("profile", 30)}<span>Family</span></button>
+        <div class="quick-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+          <button class="quick-btn" onclick="navigate('report_hazard')">${ico("sensor", 28)}<span>Report Hazard</span></button>
+          <button class="quick-btn" onclick="navigate('safe_locations')">${ico("shelter", 28)}<span>Safe Places</span></button>
+          <button class="quick-btn" onclick="navigate('map')">${ico("map", 28)}<span>Risk Map</span></button>
         </div>
-        <div class="grid-2">
-          <div class="panel">
-            <div class="panel-head"><h2 class="panel-title">${ico("siren")} Local Alerts</h2><button class="btn btn-sm" onclick="navigate('alerts')">All Alerts</button></div>
-            <div class="sub-grid">${alerts.slice(0, 3).map(a => `<div class="mini-card sev-${bandKey(a.risk_level)}">
-              <div class="mini-top"><strong>${esc(a.title)}</strong>${sevPill(a.risk_level)}</div>
-              <div class="muted">${esc(a.instructions)}</div>
-              <div>${a.acknowledged ? sevPill("acknowledged") : `<button class="btn btn-sm btn-teal" onclick="ackAlert('${a.id}')">Acknowledge / I'm Safe</button>`}</div>
-            </div>`).join("") || "<div class='muted'>No active local alerts.</div>"}</div>
-          </div>
-          <div class="panel">
-            <div class="panel-head"><h2 class="panel-title">${ico("flood")} Local Hazard Conditions</h2>${sevPill(dash.data_status)}</div>
-            ${(() => {
-              const lv = [fl.risk_level, ls.risk_level];
-              if (lv.includes("critical")) return statusHero("red", "Danger Nearby", "Follow alert instructions now");
-              if (lv.includes("high") || lv.includes("moderate")) return statusHero("amber", "Stay Alert", "Elevated risk in your area");
-              if (!fl.risk_level || !ls.risk_level || lv.includes("unknown")) return statusHero("slate", "Status Unknown", "Some sensor data unavailable");
-              return statusHero("green", "No Active Threats", "Sensors report normal levels");
-            })()}
-            <div class="list-stack">
-              ${listRow("flood", "Floods", `${fl.location_name || "Unavailable"} · Peak ${fl.predicted_peak_value ?? "—"} m`, "navigate('map')", sevPill(fl.risk_level || "unknown"))}
-              ${listRow("landslide", "Landslides", `${ls.location_name || "Unavailable"} · ${ls.probability ? Math.round(ls.probability * 100) + "%" : "UNKNOWN"}`, "navigate('map')", sevPill(ls.risk_level || "unknown"))}
-            </div>
-          </div>
+        <div class="panel">
+          <div class="panel-head"><h2 class="panel-title">${ico("siren")} Local Alerts</h2><button class="btn btn-sm" onclick="navigate('alerts')">All Alerts</button></div>
+          <div class="sub-grid">${activeAlerts.slice(0, 4).map(a => `<div class="mini-card sev-${bandKey(a.risk_level)}">
+            <div class="mini-top"><strong>${esc(a.title)}</strong>${sevPill(a.risk_level)}</div>
+            <div class="muted">${esc(a.instructions || a.message || "Follow official guidance.")}</div>
+            <div><button class="btn btn-sm btn-teal" onclick="ackAlert('${a.id}')">Acknowledge / I'm Safe</button></div>
+          </div>`).join("") || "<div class='muted'>No active local alerts.</div>"}</div>
         </div>`;
       return;
     }
@@ -1285,7 +1503,30 @@ window.filterIncidents = async () => {
   if (box) box.innerHTML = renderIncidentsTable(rows, 40);
 };
 window.quickReport = (cat) => { window._presetReportCat = cat; navigate("report_hazard"); };
-window.openSosModal = () => { document.getElementById("sos-modal").classList.remove("hidden"); document.getElementById("sos-backdrop").classList.remove("hidden"); };
+window.captureSosGps = () => {
+  const status = document.getElementById("modal-sos-gps");
+  if (!navigator.geolocation) {
+    if (status) status.textContent = "GPS unavailable on this device — enter coordinates manually.";
+    return;
+  }
+  if (status) status.textContent = "Locating your GPS…";
+  navigator.geolocation.getCurrentPosition(
+    p => {
+      const lat = document.getElementById("modal-sos-lat");
+      const lng = document.getElementById("modal-sos-lng");
+      if (lat) lat.value = p.coords.latitude.toFixed(5);
+      if (lng) lng.value = p.coords.longitude.toFixed(5);
+      if (status) status.textContent = `GPS locked ±${Math.round(p.coords.accuracy)}m — sent with your SOS`;
+    },
+    () => { if (status) status.textContent = "GPS unavailable — check permissions and enter coordinates manually."; },
+    { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
+  );
+};
+window.openSosModal = () => {
+  document.getElementById("sos-modal").classList.remove("hidden");
+  document.getElementById("sos-backdrop").classList.remove("hidden");
+  window.captureSosGps();
+};
 window.closeSosModal = () => { document.getElementById("sos-modal").classList.add("hidden"); document.getElementById("sos-backdrop").classList.add("hidden"); };
 window.confirmSosModal = async () => {
   try {

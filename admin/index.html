@@ -13,7 +13,7 @@
   <div class="auth-overlay" id="auth-modal">
     <div class="auth-card">
       <div style="text-align:center;">
-        <img src="/admin-assets/logo.png" alt="EarlyGuard Logo" />
+        <img src="/admin-assets/logo.jpg" alt="EarlyGuard Logo" />
         <h2 style="margin:0;">EarlyGuard</h2>
         <div class="muted" data-i18n="short_tagline">Warn Early. Get Help Fast.</div>
       </div>
@@ -110,7 +110,7 @@
   <div class="shell">
     <aside class="sidebar" id="sidebar">
       <div class="brand">
-        <img src="/admin-assets/logo.png" alt="EarlyGuard" />
+        <img src="/admin-assets/logo.jpg" alt="EarlyGuard" />
         <div style="flex:1;min-width:0;">
           <h1>EarlyGuard</h1>
           <small data-i18n="short_tagline">Warn Early. Get Help Fast.</small>
@@ -202,6 +202,10 @@
     <div class="grid-2" style="gap:8px;">
       <div><label>Latitude</label><input id="modal-sos-lat" type="number" step="0.0001" value="0.1833" /></div>
       <div><label>Longitude</label><input id="modal-sos-lng" type="number" step="0.0001" value="30.0833" /></div>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 10px;">
+      <span class="muted" id="modal-sos-gps">GPS will be captured when you open this form.</span>
+      <button type="button" class="btn btn-sm" onclick="captureSosGps()">Use my GPS</button>
     </div>
     <label>Landmark / Description</label>
     <input id="modal-sos-loc" placeholder="e.g. Nyamwamba Bridge, Kasese" />

@@ -60,7 +60,7 @@ def stage_bundled_assets() -> str:
     assets_dir = os.path.join(BUILD_DIR, "assets")
     os.makedirs(assets_dir, exist_ok=True)
     admin_dir = os.path.abspath(os.path.join(ROOT, "..", "admin"))
-    for fname in ("styles.css", "app.js", "offline_engine.js", "logo.png"):
+    for fname in ("styles.css", "app.js", "offline_engine.js", "logo.png", "logo.jpg"):
         shutil.copyfile(os.path.join(admin_dir, fname), os.path.join(assets_dir, fname))
     with open(os.path.join(admin_dir, "index.html"), "r", encoding="utf-8") as f:
         html = f.read()

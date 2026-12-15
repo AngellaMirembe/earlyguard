@@ -228,8 +228,12 @@ tr.row-click:hover { background: var(--teal-soft); }
   padding: 2px 6px !important; border-radius: 5px !important; box-shadow: 0 2px 6px rgba(0,0,0,0.25) !important;
 }
 .map-tag-red { background: #D94D4D !important; }
-.map-tag-orange { background: #D99A38 !important; }
+.map-tag-orange { background: #F5C518 !important; color: #3D2A00 !important; }
 .map-tag-green { background: #269B70 !important; }
+.country-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 99px;
+  background: var(--navy); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .02em;
+}
 
 /* Auth Modal, Notifications Drawer, Slide-Over Detail Drawer, SOS Confirm Modal */
 .auth-overlay {
@@ -511,3 +515,22 @@ tr:last-child td { border-bottom: none; }
   .kpi-num { font-size: 21px; }
   .panel { padding: 12px 12px; }
 }
+
+/* Risk map detail dropdown */
+.map-detail-wrap { margin-top: 10px; }
+.map-detail { border: 1px solid var(--border); border-left: 5px solid var(--teal); background: #fff; border-radius: 12px; padding: 12px; box-shadow: var(--shadow-card); }
+.map-detail.sev-red { border-left-color: #D94D4D; background: #FFF8F8; }
+.map-detail.sev-amber { border-left-color: #D99A38; background: #FFFCF5; }
+.map-detail.sev-green { border-left-color: #269B70; background: #F7FCFA; }
+.map-detail-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px; }
+.map-detail-grid { display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:10px; }
+.map-detail-item { display:flex; flex-direction:column; gap:4px; font-size:12px; }
+.map-detail-item .muted { font-size:10.5px; text-transform:uppercase; letter-spacing:.3px; }
+.risk-pill { display:inline-flex; align-items:center; gap:7px; font-size:12px; font-weight:800; padding:5px 10px; border-radius:999px; width:fit-content; }
+.risk-pill i { width:10px; height:10px; border-radius:999px; display:inline-block; }
+.risk-pill.risk-red { color:#B91C1C; background:#FDE8E8; } .risk-pill.risk-red i { background:#D94D4D; }
+.risk-pill.risk-amber { color:#7A5B00; background:#FFF7CC; } .risk-pill.risk-amber i { background:#F5C518; }
+.risk-pill.risk-green { color:#166534; background:#DEF7EC; } .risk-pill.risk-green i { background:#269B70; }
+.map-loc-item.active { outline: 2px solid var(--teal); outline-offset: 1px; }
+@media (max-width: 900px) { .map-detail-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (max-width: 560px) { .map-detail-grid { grid-template-columns: 1fr; } .map-detail-head { flex-direction:column; } }
