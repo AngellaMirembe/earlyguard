@@ -174,7 +174,7 @@ document.getElementById("lang-select")?.addEventListener("change", async () => {
   renderActivePage();
 });
 
-// ---- 7 Distinct Role Navigation Definitions (Master Prompt Sections 3–9) ----
+// ---- Role navigation (max 6–8 main items; rest under "More") ----
 const ROLE_NAVS = {
   system_admin: [
     { id: "admin_home", label: "Overview", icon: "home" },
@@ -183,95 +183,120 @@ const ROLE_NAVS = {
     { id: "ai_intel", label: "AI Intelligence", icon: "sensor" },
     { id: "sensors", label: "Sensors & Gateways", icon: "sensor" },
     { id: "responders_mgmt", label: "Responders", icon: "responder" },
-    { id: "users_roles", label: "Users & Roles", icon: "profile" },
-    { id: "simulator", label: "Scenario Simulator", icon: "admin" },
-    { id: "reports", label: "Reports & Analytics", icon: "admin" },
-    { id: "audit", label: "Audit Logs", icon: "police" },
+    { id: "simulator", label: "Simulator / Drills", icon: "admin" },
+    { id: "reports", label: "Reports", icon: "admin" },
+    { id: "users_roles", label: "Users & Roles", icon: "profile", more: true },
+    { id: "audit", label: "Audit Logs", icon: "police", more: true },
+    { id: "profile", label: "Profile", icon: "profile", more: true },
   ],
   community_member: [
     { id: "comm_home", label: "Home", icon: "home" },
     { id: "sos", label: "Emergency SOS", icon: "sos", cls: "nav-sos" },
-    { id: "report_hazard", label: "Report Hazard / Sensor", icon: "sensor" },
-    { id: "my_requests", label: "My Requests", icon: "responder" },
     { id: "alerts", label: "Local Alerts", icon: "siren" },
-    { id: "safe_locations", label: "Safe Locations", icon: "shelter" },
     { id: "map", label: "Risk Map", icon: "map" },
-    { id: "messages", label: "Help Messages", icon: "message" },
-    { id: "profile", label: "Family & Profile", icon: "profile" },
+    { id: "safe_locations", label: "Safe Places", icon: "shelter" },
+    { id: "report_hazard", label: "Report Hazard", icon: "sensor" },
+    { id: "help", label: "Help", icon: "message", more: true },
+    { id: "profile", label: "Profile", icon: "profile", more: true },
   ],
   police_officer: [
-    { id: "police_home", label: "Police Overview", icon: "home" },
+    { id: "police_home", label: "Overview", icon: "home" },
     { id: "incidents", label: "Incidents", icon: "siren" },
-    { id: "police_units", label: "Unit Management", icon: "police" },
-    { id: "dispatch", label: "Emergency Dispatch", icon: "responder" },
+    { id: "dispatch", label: "Dispatch", icon: "responder" },
     { id: "road_safety", label: "Accidents & Roads", icon: "crash" },
+    { id: "police_units", label: "Unit Management", icon: "police" },
     { id: "map", label: "Police Map", icon: "map" },
     { id: "alerts", label: "Alerts", icon: "siren" },
-    { id: "reports", label: "Police Reports", icon: "admin" },
-    { id: "messages", label: "Messages", icon: "message" },
-    { id: "profile", label: "Profile", icon: "profile" },
+    { id: "reports", label: "Reports", icon: "admin", more: true },
+    { id: "messages", label: "Messages", icon: "message", more: true },
+    { id: "profile", label: "Profile", icon: "profile", more: true },
   ],
   district_admin: [
-    { id: "district_home", label: "District Overview", icon: "home" },
+    { id: "district_home", label: "Overview", icon: "home" },
     { id: "map", label: "District Risk Map", icon: "map" },
     { id: "incidents", label: "Active Incidents", icon: "siren" },
     { id: "communities", label: "Communities", icon: "shelter" },
     { id: "resources", label: "Resources", icon: "shelter" },
-    { id: "safe_locations", label: "District Facilities", icon: "hospital" },
-    { id: "sensors", label: "Sensors", icon: "sensor" },
+    { id: "safe_locations", label: "Shelters / Safe Places", icon: "hospital" },
+    { id: "sensors", label: "Sensors & Gateways", icon: "sensor" },
     { id: "alerts", label: "Alerts", icon: "siren" },
-    { id: "reports", label: "District Reports", icon: "admin" },
-    { id: "simulator", label: "Simulator", icon: "admin" },
-    { id: "profile", label: "Profile", icon: "profile" },
+    { id: "ai_intel", label: "Forecasts & Risk", icon: "sensor", more: true },
+    { id: "simulator", label: "Simulator (Drill Mode)", icon: "admin", more: true },
+    { id: "reports", label: "Reports", icon: "admin", more: true },
+    { id: "messages", label: "Messages", icon: "message", more: true },
+    { id: "profile", label: "Profile", icon: "profile", more: true },
   ],
   emergency_responder: [
-    { id: "resp_home", label: "Responder Home", icon: "home" },
+    { id: "resp_home", label: "Home", icon: "home" },
     { id: "dispatch", label: "Assignments", icon: "responder" },
     { id: "map", label: "Emergency Map", icon: "map" },
-    { id: "safe_locations", label: "Hospitals & Shelters", icon: "hospital" },
-    { id: "messages", label: "Team Comms", icon: "message" },
+    { id: "safe_locations", label: "Safe Places / Shelters", icon: "hospital" },
+    { id: "messages", label: "Messages", icon: "message" },
     { id: "alerts", label: "Alerts", icon: "siren" },
-    { id: "profile", label: "Profile", icon: "profile" },
+    { id: "profile", label: "Profile", icon: "profile", more: true },
   ],
   healthcare_facility: [
-    { id: "health_home", label: "Health Overview", icon: "home" },
+    { id: "health_home", label: "Overview", icon: "home" },
     { id: "health_cases", label: "Incoming Casualties", icon: "sos" },
-    { id: "health_readiness", label: "Hospital & Beds", icon: "hospital" },
-    { id: "health_ambulances", label: "Ambulances", icon: "responder" },
-    { id: "health_supplies", label: "Medical Supplies", icon: "hospital" },
-    { id: "health_referrals", label: "Patient Referrals", icon: "hospital" },
-    { id: "reports", label: "Health Reports", icon: "admin" },
+    { id: "health_readiness", label: "Readiness", icon: "hospital" },
+    { id: "health_referrals", label: "Referrals", icon: "hospital" },
+    { id: "alerts", label: "Alerts", icon: "siren" },
     { id: "messages", label: "Messages", icon: "message" },
-    { id: "profile", label: "Profile", icon: "profile" },
+    { id: "map", label: "Risk Map", icon: "map", more: true },
+    { id: "health_ambulances", label: "Ambulances", icon: "responder", more: true },
+    { id: "health_supplies", label: "Medical Supplies", icon: "hospital", more: true },
+    { id: "reports", label: "Reports", icon: "admin", more: true },
+    { id: "profile", label: "Profile", icon: "profile", more: true },
   ],
   boda_rider: [
-    { id: "rider_home", label: "Rider Home", icon: "home" },
+    { id: "rider_home", label: "Home", icon: "home" },
+    { id: "sos", label: "Emergency SOS", icon: "sos", cls: "nav-sos" },
     { id: "report_hazard", label: "Report Hazard", icon: "crash" },
     { id: "map", label: "Safe Routes Map", icon: "map" },
     { id: "alerts", label: "Nearby Alerts", icon: "siren" },
-    { id: "my_requests", label: "My Reports", icon: "sensor" },
-    { id: "rider_bike", label: "Bike & 30s IMU", icon: "crash" },
-    { id: "sos", label: "Emergency SOS", icon: "sos", cls: "nav-sos" },
-    { id: "messages", label: "Messages", icon: "message" },
-    { id: "profile", label: "Rider Profile", icon: "profile" },
+    { id: "rider_bike", label: "My Bike", icon: "crash" },
+    { id: "safe_locations", label: "Safe Places", icon: "shelter", more: true },
+    { id: "help", label: "Help", icon: "message", more: true },
+    { id: "profile", label: "Profile", icon: "profile", more: true },
   ],
 };
 
 function buildNav(role) {
   const items = ROLE_NAVS[role] || ROLE_NAVS.community_member;
   allowedPages = new Set(items.map(i => i.id));
-  document.getElementById("sidebar-nav").innerHTML = items.map(i =>
-    `<button data-page="${i.id}" class="${i.cls || ""}" onclick="navigate('${i.id}')">${ico(i.icon, 18)}<span>${esc(i.label)}</span></button>`
-  ).join("");
-  // Mobile bottom quick nav tailored to role (with icons + active highlight)
-  const mob = items.slice(0, 4);
+  const main = items.filter(i => !i.more);
+  const more = items.filter(i => i.more);
+  const navBtn = (i, extra = "") =>
+    `<button data-page="${i.id}" class="${i.cls || ""} ${extra}" onclick="navigate('${i.id}')">${ico(i.icon, 18)}<span>${esc(i.label)}</span></button>`;
+  const moreActive = more.some(i => i.id === activePage);
+  const moreHtml = more.length ? `
+    <div class="nav-more ${moreActive ? "open" : ""}" id="nav-more">
+      <button class="nav-more-toggle" onclick="toggleMoreNav()" aria-expanded="${moreActive ? "true" : "false"}">
+        ${ico("admin", 18)}<span>More</span><span class="nav-more-caret">${moreActive ? "▴" : "▾"}</span>
+      </button>
+      <div class="nav-more-items">${more.map(i => navBtn(i, "nav-sub")).join("")}</div>
+    </div>` : "";
+  document.getElementById("sidebar-nav").innerHTML = main.map(i => navBtn(i)).join("") + moreHtml;
+
+  // Mobile bottom quick nav: prefer core main items, keep SOS visible for roles that have it.
+  const mob = main.filter(i => i.id !== "profile").slice(0, 4);
   const sosItem = items.find(i => i.id === "sos");
-  if (sosItem && !mob.some(m => m.id === "sos")) mob.push(sosItem);
+  if (sosItem && !mob.some(m => m.id === "sos")) { mob.pop(); mob.push(sosItem); }
   document.getElementById("mob-bottom").innerHTML = mob.map(i =>
     `<button data-page="${i.id}" class="${i.id === "sos" ? "mb-sos" : ""}" onclick="navigate('${i.id}')">${ico(i.icon, 16)}<span>${esc(i.label.split(" ")[0])}</span></button>`
   ).join("");
-  navigate(items[0].id);
+  navigate(main[0]?.id || items[0].id);
 }
+
+window.toggleMoreNav = () => {
+  const wrap = document.getElementById("nav-more");
+  if (!wrap) return;
+  const open = wrap.classList.toggle("open");
+  const caret = wrap.querySelector(".nav-more-caret");
+  const btn = wrap.querySelector(".nav-more-toggle");
+  if (caret) caret.textContent = open ? "▴" : "▾";
+  if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+};
 
 window.navigate = (page) => {
   closeMobileMenu();
@@ -1306,6 +1331,40 @@ async function renderActivePage() {
         </div>
         <div class="panel"><div class="panel-head"><h2 class="panel-title">${ico("sensor")} Submitted Reports</h2></div>
           <div class="sub-grid" style="grid-template-columns:1fr;">${reps.slice(0, 8).map(r => `<div class="mini-card sev-${bandKey(r.severity)}"><div class="mini-top"><strong>${esc(r.title)}</strong>${sevPill(r.moderation_status)}</div><div class="muted">${esc(r.location_label || "")}</div></div>`).join("") || "<div class='muted'>No reports yet.</div>"}</div>
+        </div>
+      </div>`;
+      return;
+    }
+
+    // Community/Rider: combined Help (My Requests + Help Messages)
+    if (activePage === "help") {
+      const [sos, reps, msgs] = await Promise.all([api("/incidents/sos"), api("/incidents/reports"), api("/messages")]);
+      ws.innerHTML = `<div class="grid-2">
+        <div class="panel">
+          <div class="panel-head"><h2 class="panel-title">${ico("sos")} My Requests</h2></div>
+          <div class="muted" style="margin-bottom:8px;">Your SOS requests and hazard reports.</div>
+          <div class="sub-grid" style="grid-template-columns:1fr;">
+            ${sos.map(s => `<div class="mini-card sev-${s.status === "resolved" ? "green" : "red"}"><div class="mini-top"><strong>${esc(s.incident_code)}</strong>${sevPill(s.status)}</div><div class="muted">SOS · ${esc(s.location_label || "")}</div></div>`).join("") || ""}
+            ${reps.slice(0, 6).map(r => `<div class="mini-card sev-${bandKey(r.severity)}"><div class="mini-top"><strong>${esc(r.title)}</strong>${sevPill(r.moderation_status)}</div><div class="muted">Report · ${esc(r.location_label || "")}</div></div>`).join("") || ""}
+            ${(!sos.length && !reps.length) ? "<div class='muted'>No requests yet.</div>" : ""}
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2 class="panel-title">${ico("message")} Help Messages</h2></div>
+          <form onsubmit="sendMsg(event)" style="margin-bottom:10px;">
+            <div class="grid-3" style="gap:8px;">
+              <div><label>Recipient</label><select id="m-to"><option value="all_authorities">All Authorities</option><option value="responders">Responders</option><option value="police">Police</option><option value="hospital">Hospital</option></select></div>
+              <div><label>Hazard</label><select id="m-haz"><option value="flood">Flood</option><option value="landslide">Landslide</option><option value="motorcycle_crash">Road Crash</option></select></div>
+              <div><label>Urgency</label><select id="m-urg"><option value="emergency">Emergency</option><option value="urgent" selected>Urgent</option><option value="normal">Normal</option></select></div>
+            </div>
+            <label>Message</label><textarea id="m-txt" rows="3" required minlength="3" placeholder="Describe what help you need"></textarea>
+            <button class="btn btn-teal" type="submit" style="width:100%;">Send Message</button>
+          </form>
+          <div class="sub-grid" style="grid-template-columns:1fr;">${msgs.slice(0, 10).map(m => `<div class="mini-card sev-${m.urgency === "emergency" ? "red" : "amber"}">
+            <div class="mini-top"><strong>${esc(m.sender_name || "System")}</strong>${sevPill(m.status)}</div>
+            <div style="font-size:12px;margin:4px 0;">${esc(m.message_text)}</div>
+            <div class="muted">${esc(m.hazard_type || "")} · ${esc(m.urgency || "")}</div>
+          </div>`).join("") || "<div class='muted'>No messages yet.</div>"}</div>
         </div>
       </div>`;
       return;

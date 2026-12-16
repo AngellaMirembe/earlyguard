@@ -64,6 +64,13 @@ body {
 .nav button.active { background: var(--teal); color: #fff; font-weight: 700; }
 .nav button.nav-sos { background: rgba(217,77,77,0.22); color: #FCA5A5; }
 .nav button.nav-sos.active, .nav button.nav-sos:hover { background: var(--red); color: #fff; }
+.nav-more { margin-top: 2px; }
+.nav-more-toggle { width: 100%; border: none; background: transparent; color: #CBD5E1; text-align: left; padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 9px; }
+.nav-more-toggle:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.nav-more-caret { margin-left: auto; font-size: 11px; opacity: 0.85; }
+.nav-more-items { display: none; padding: 2px 0 0 10px; margin-left: 10px; border-left: 1px solid rgba(255,255,255,0.14); }
+.nav-more.open .nav-more-items { display: flex; flex-direction: column; gap: 3px; }
+.nav button.nav-sub { font-size: 12.5px; padding: 8px 10px; color: #B8C7DA; }
 
 .sidebar-foot {
   border-top: 1px solid rgba(255,255,255,0.12); padding-top: 10px; font-size: 12px;
