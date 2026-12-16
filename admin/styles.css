@@ -224,8 +224,9 @@ tr.row-click:hover { background: var(--teal-soft); }
 .quick-btn.qb-red { background: var(--red); border-color: var(--red); color: #fff; }
 
 /* Map */
-.map-box { height: 420px; width: 100%; border-radius: 9px; border: 1px solid var(--border); }
-.map-box-tall { height: 500px; }
+.map-box { height: 420px; min-height: 260px; width: 100%; max-width: 100%; min-width: 0; border-radius: 9px; border: 1px solid var(--border); overflow: hidden; position: relative; }
+.map-box-tall { height: 500px; min-height: 300px; }
+.map-box .leaflet-container { height: 100% !important; width: 100% !important; max-width: 100%; min-width: 0; }
 .map-legend {
   display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: 11.5px; font-weight: 700;
   padding: 6px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px;

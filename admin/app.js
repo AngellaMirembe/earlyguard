@@ -6,6 +6,7 @@ let activePage = "";
 let allowedPages = new Set();
 let activeMap = null;
 let activeMapGroup = null;
+let activeMapResizeObs = null;
 let mapFilters = new Set(["floods", "landslides", "crashes"]);
 let activeCrashId = null;
 let crashTimer = null;
@@ -536,14 +537,23 @@ window.requestMapUserLocation = () => {
 async function mountMap(containerId, showLocationGridId = null) {
   const el = document.getElementById(containerId);
   if (!el) return;
+  if (activeMapResizeObs) { try { activeMapResizeObs.disconnect(); } catch {} activeMapResizeObs = null; }
   if (activeMap) { try { activeMap.remove(); } catch {} activeMap = null; }
   const cc = document.getElementById("country-select")?.value || "UG";
   const focus = COUNTRY_FOCUS[cc] || COUNTRY_FOCUS.UG;
-  activeMap = L.map(containerId).setView(focus.center, focus.zoom);
+  activeMap = L.map(containerId, { zoomControl: true, scrollWheelZoom: true, touchZoom: true, dragging: true }).setView(focus.center, focus.zoom);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap" }).addTo(activeMap);
   activeMapGroup = L.layerGroup().addTo(activeMap);
   mapLastContainer = containerId;
   mapLastGrid = showLocationGridId;
+  // Keep Leaflet sized correctly (mobile layout/resize can otherwise make tiles "shrink"/gap).
+  const invalidate = () => { try { activeMap && activeMap.invalidateSize(); } catch {} };
+  if (window.ResizeObserver) {
+    activeMapResizeObs = new ResizeObserver(() => invalidate());
+    activeMapResizeObs.observe(el);
+  }
+  setTimeout(invalidate, 60);
+  setTimeout(invalidate, 260);
   autoMapUserLocation();
 
   const req = Array.from(mapFilters).join(",") || "floods,landslides,crashes";
