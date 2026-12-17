@@ -271,6 +271,22 @@ function RiskCard({ title, value, level, sub, icon = "siren", meta, action } = {
   </div>`;
 }
 
+function StatusTile({ label, value, detail, level = "slate", icon = "siren", note, statusLabel } = {}) {
+  const m = riskMeta(level);
+  const pillLabel = fmtMaybe(statusLabel, m.label);
+  const safeLabel = esc(fmtMaybe(label, "Status"));
+  return `<div class="ui-status-tile ui-tone-${m.key}" role="group" aria-label="${safeLabel} ${esc(pillLabel)}">
+    <div class="ui-status-tile-top">
+      <div class="ui-status-tile-icon">${ico(icon, 26)}</div>
+      ${StatusPill(pillLabel, { tone: m.key, label: pillLabel })}
+    </div>
+    <div class="ui-status-tile-label">${safeLabel}</div>
+    <div class="ui-status-tile-value">${esc(fmtMaybe(value, "—"))}</div>
+    <div class="ui-status-tile-detail">${esc(fmtMaybe(detail, "Not provided"))}</div>
+    ${note ? `<div class="ui-status-tile-note">${esc(note)}</div>` : ""}
+  </div>`;
+}
+
 function SixHourStrip(items = [], opts = {}) {
   const slots = Array.from({ length: 6 }, (_, i) => items[i] || null);
   const title = esc(fmtMaybe(opts.title, "Next 6 hours"));
@@ -410,6 +426,59 @@ function ForecastChart({ title, points = [], range = [], threshold, unit = "", l
       <span><i class="ui-legend-swatch" style="background:#11998E"></i>Range</span>
       <span><i class="ui-legend-dash" style="border-color:#D94D4D"></i>Threshold (labelled)</span>
       ${yLabel ? `<span class="muted">${esc(yLabel)}</span>` : ""}
+    </div>
+  </div>`;
+}
+
+function ModelBaselineChart({ groups = [], note = "" } = {}) {
+  const list = Array.isArray(groups) && groups.length
+    ? groups
+    : [{ label: "No model data", metricLabel: "Model metric not provided", modelValue: null, baselineValue: null }];
+  const W = 640, rowH = 62, pad = { t: 30, r: 18, b: 28, l: 160 };
+  const H = pad.t + list.length * rowH + pad.b;
+  const iw = W - pad.l - pad.r;
+  const toPct = v => {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    if (!Number.isFinite(n)) return null;
+    return n <= 1 ? n * 100 : n;
+  };
+  const xFor = p => pad.l + (Math.max(0, Math.min(100, p)) / 100) * iw;
+  return `<div class="ui-model-chart">
+    <div class="ui-six-head"><strong>Model vs Baseline</strong><span class="muted">${esc(fmtMaybe(note, "Model metrics from API · baseline not provided"))}</span></div>
+    <div class="ui-model-svg-wrap">
+      <svg class="ui-model-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Model versus baseline bar chart">
+        <rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="#FCFDFE"/>
+        ${[0, 25, 50, 75, 100].map(t => {
+          const x = xFor(t);
+          return `<line x1="${x.toFixed(1)}" y1="${pad.t - 6}" x2="${x.toFixed(1)}" y2="${H - pad.b + 4}" stroke="#E6EDF5" stroke-width="1"/>
+            <text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#7A8CA1">${t}%</text>`;
+        }).join("")}
+        ${list.map((g, i) => {
+          const y = pad.t + i * rowH;
+          const mv = toPct(g.modelValue);
+          const bv = toPct(g.baselineValue);
+          const modelBar = mv == null
+            ? `<text x="${pad.l + 8}" y="${y + 24}" font-size="10" fill="#7A8CA1">Model metric not provided</text>`
+            : `<rect x="${pad.l}" y="${y + 11}" width="${((mv / 100) * iw).toFixed(1)}" height="13" rx="4" fill="#123B62"/>
+               <text x="${mv > 70 ? (xFor(mv) - 7).toFixed(1) : (xFor(mv) + 7).toFixed(1)}" y="${y + 22}" text-anchor="${mv > 70 ? "end" : "start"}" font-size="10" font-weight="700" fill="#123B62">${mv.toFixed(1)}%</text>`;
+          const baseBar = bv == null
+            ? `<rect x="${pad.l}" y="${y + 32}" width="${iw}" height="10" rx="4" fill="#EEF2F6" fill-opacity="0.65" stroke="#8A9BAF" stroke-dasharray="4 3"/>
+               <text x="${W - pad.r - 5}" y="${y + 41}" text-anchor="end" font-size="9" fill="#7A8CA1">Baseline not provided</text>`
+            : `<rect x="${pad.l}" y="${y + 32}" width="${((bv / 100) * iw).toFixed(1)}" height="10" rx="4" fill="#8A9BAF"/>
+               <text x="${bv > 70 ? (xFor(bv) - 7).toFixed(1) : (xFor(bv) + 7).toFixed(1)}" y="${y + 41}" text-anchor="${bv > 70 ? "end" : "start"}" font-size="9" font-weight="700" fill="#475569">${bv.toFixed(1)}%</text>`;
+          return `<text x="${pad.l - 10}" y="${y + 22}" text-anchor="end" font-size="11" font-weight="700" fill="#123B62">${esc(fmtMaybe(g.label, "Model"))}</text>
+            <text x="${pad.l - 10}" y="${y + 40}" text-anchor="end" font-size="9" fill="#7A8CA1">${esc(fmtMaybe(g.metricLabel, "Metric not provided"))}</text>
+            <rect x="${pad.l}" y="${y + 11}" width="${iw}" height="13" rx="4" fill="#EDF2F7"/>
+            ${modelBar}
+            ${baseBar}`;
+        }).join("")}
+      </svg>
+    </div>
+    <div class="ui-forecast-legend">
+      <span><i class="ui-legend-swatch" style="background:#123B62"></i>Model (API metric)</span>
+      <span><i class="ui-legend-swatch" style="background:#8A9BAF"></i>Baseline</span>
+      <span><i class="ui-legend-dash" style="border-color:#8A9BAF"></i>Baseline not provided</span>
     </div>
   </div>`;
 }
@@ -983,35 +1052,64 @@ async function renderActivePage() {
         api("/ops/role-summary"), api("/ops/incidents"), api(`/alerts?lang=${lang}`),
         api("/admin/health"), api("/admin/audit-logs?limit=8"),
       ]);
-      const critA = alerts.filter(a => a.risk_level === "critical").length;
-      const highA = alerts.filter(a => a.risk_level === "high").length;
-      const modA = alerts.filter(a => a.risk_level === "moderate").length;
+      const activeAlerts = alerts || [];
+      const critA = activeAlerts.filter(a => a.risk_level === "critical").length;
+      const highA = activeAlerts.filter(a => a.risk_level === "high").length;
+      const modA = activeAlerts.filter(a => a.risk_level === "moderate").length;
+      const healthy = health.status === "healthy";
+      const healthLevel = healthy ? "green" : (health.status ? "amber" : "slate");
+      const healthLabel = healthy ? "Operational" : labelize(fmtMaybe(health.status, "Unknown"), "Unknown");
+      const healthDetail = healthy
+        ? "API, database and sensor network responding"
+        : "Some services need attention";
       ws.innerHTML = `
+        <div class="section-label">Command Status</div>
+        <div class="grid-3">
+          ${StatusTile({
+            label: "Critical Alerts",
+            value: critA,
+            detail: "Immediate attention required",
+            level: "red",
+            statusLabel: "Critical",
+            icon: "siren",
+            note: "From active alert feed",
+          })}
+          ${StatusTile({
+            label: "High / Moderate Alerts",
+            value: highA + modA,
+            detail: "Elevated warning levels",
+            level: "amber",
+            statusLabel: "Moderate",
+            icon: "siren",
+            note: "High and moderate combined",
+          })}
+          ${StatusTile({
+            label: "System Health",
+            value: healthLabel,
+            detail: healthDetail,
+            level: healthLevel,
+            statusLabel: healthLabel,
+            icon: "sensor",
+            note: `${fmtMaybe(health.database_dialect, "Database not provided")} · ${fmtMaybe(health.metrics?.sensor_stations, "—")} stations`,
+          })}
+        </div>
+
+        <div class="section-label" style="margin-top:12px;">Role KPIs</div>
         ${renderKpiStrip(sum.kpis)}
-        <div class="grid-12">
+
+        <div class="grid-12" style="margin-top:12px;">
           <div class="panel">
             <div class="panel-head"><h2 class="panel-title">${ico("map")} Live Emergency Map</h2>${mapControlsHtml()}</div>
             ${mapLegendHtml()}
             <div id="embed-map" class="map-box"></div>
           </div>
-          <div>
-            <div class="panel">
-              <div class="panel-head"><h2 class="panel-title">${ico("siren")} Alert Overview</h2><button class="btn btn-sm" onclick="navigate('alerts')">Manage</button></div>
-              <div class="grid-3" style="gap:8px;">
-                <div class="mini-card sev-red"><span class="muted">Critical</span><strong style="font-size:18px;">${critA}</strong></div>
-                <div class="mini-card sev-amber"><span class="muted">High / Mod</span><strong style="font-size:18px;">${highA + modA}</strong></div>
-                <div class="mini-card sev-green"><span class="muted">Active Total</span><strong style="font-size:18px;">${alerts.length}</strong></div>
-              </div>
-            </div>
-            <div class="panel">
-              <div class="panel-head"><h2 class="panel-title">${ico("sensor")} System Health</h2></div>
-              ${statusHero(health.status === "healthy" ? "green" : "amber", health.status === "healthy" ? "All Systems Operational" : "Degraded Service", health.status === "healthy" ? "API, database and sensor network responding" : "Some services need attention")}
-              <div class="list-stack">
-                ${listRow("admin", "API & Database", health.database_dialect, "", sevPill("operational"))}
-                ${listRow("sensor", "Sensor Stations", `${health.metrics.sensor_stations} registered`, "navigate('sensors')")}
-                ${listRow("profile", "Accounts", `${health.metrics.users} users`, "navigate('users_roles')")}
-                ${listRow("map", "Huawei Cloud", "Standby adapters", "", sevPill("standby"))}
-              </div>
+          <div class="panel">
+            <div class="panel-head"><h2 class="panel-title">${ico("sensor")} System Health Detail</h2><button class="btn btn-sm" onclick="navigate('sensors')">Sensors</button></div>
+            <div class="list-stack">
+              ${listRow("admin", "API & Database", fmtMaybe(health.database_dialect, "Not provided"), "", sevPill(healthy ? "operational" : "degraded"))}
+              ${listRow("sensor", "Sensor Stations", `${fmtMaybe(health.metrics?.sensor_stations, "—")} registered`, "navigate('sensors')")}
+              ${listRow("profile", "Accounts", `${fmtMaybe(health.metrics?.users, "—")} users`, "navigate('users_roles')")}
+              ${listRow("map", "Huawei Cloud", "Standby adapters", "", sevPill("standby"))}
             </div>
           </div>
         </div>
@@ -1588,26 +1686,78 @@ async function renderActivePage() {
     if (activePage === "ai_intel") {
       const [aiSt, flPreds, lsPreds] = await Promise.all([api("/hazards/ai-status"), api("/floods/predictions"), api("/landslides/predictions")]);
       const m = aiSt.models || {};
+      const validated = !!aiSt.is_scientifically_validated;
+      const modeLabel = validated ? "LIVE" : "SIMULATED";
+      const modeTone = validated ? "green" : "amber";
+      const valLabel = validated ? "Validated" : "Not Validated";
+      const valTone = validated ? "green" : "amber";
+      const pctVal = v => {
+        const n = Number(v);
+        if (!Number.isFinite(n)) return "Not provided";
+        return `${((n <= 1 ? n * 100 : n)).toFixed(1)}%`;
+      };
+      const metricOf = info => {
+        if (info?.val_color_band_accuracy != null) return { label: "Val band accuracy", value: info.val_color_band_accuracy };
+        if (info?.val_accuracy != null) return { label: "Val accuracy", value: info.val_accuracy };
+        return { label: "Metric not provided", value: null };
+      };
+      const baselineOf = info => {
+        const v = info?.baseline_accuracy ?? info?.baseline_score ?? info?.baseline ?? info?.physics_baseline_accuracy;
+        return Number.isFinite(Number(v)) ? Number(v) : null;
+      };
+      const modelDefs = [
+        { key: "flood", label: "Flood Peak AI", icon: "flood" },
+        { key: "landslide", label: "Landslide Slope AI", icon: "landslide" },
+        { key: "motorcycle_crash", label: "Boda Crash 2-Stage AI", icon: "crash" },
+      ];
+      const groups = modelDefs.map(d => {
+        const info = m[d.key] || {};
+        const met = metricOf(info);
+        return { label: d.label, metricLabel: met.label, modelValue: met.value, baselineValue: baselineOf(info) };
+      });
       ws.innerHTML = `
-        <div class="kpi-grid">
-          <div class="kpi-card sev-green"><div class="kpi-lbl">Flood Peak AI</div><div class="kpi-num">${((m.flood?.val_color_band_accuracy || 0.955) * 100).toFixed(1)}%</div><div class="kpi-sub">Val MAE: ${m.flood?.val_mae_m || 0.114} m</div></div>
-          <div class="kpi-card sev-green"><div class="kpi-lbl">Landslide Slope AI</div><div class="kpi-num">${((m.landslide?.val_accuracy || 0.955) * 100).toFixed(1)}%</div><div class="kpi-sub">Val F1: ${((m.landslide?.val_f1 || 0.96) * 100).toFixed(1)}%</div></div>
-          <div class="kpi-card sev-green"><div class="kpi-lbl">Boda Crash 2-Stage AI</div><div class="kpi-num">${((m.motorcycle_crash?.val_accuracy || 0.955) * 100).toFixed(1)}%</div><div class="kpi-sub">Val F1: ${((m.motorcycle_crash?.val_f1 || 0.963) * 100).toFixed(1)}%</div></div>
-          <div class="kpi-card"><div class="kpi-lbl">Model Bundle</div><div class="kpi-num" style="font-size:15px;">${esc(aiSt.version)}</div><div class="kpi-sub">Pending field pilot validation</div></div>
-        </div>
         <div class="panel">
-          <div class="panel-head"><h2 class="panel-title">${ico("sensor")} Prediction Records (Distinguished from Confirmed Incidents)</h2></div>
+          <div class="panel-head">
+            <h2 class="panel-title">${ico("sensor")} AI Model Provenance</h2>
+            <div class="chip-row">
+              ${StatusPill(modeLabel, { tone: modeTone, label: modeLabel })}
+              ${StatusPill(valLabel, { tone: valTone, label: valLabel })}
+            </div>
+          </div>
+          <div class="muted">Bundle ${esc(fmtMaybe(aiSt.version, "Not provided"))} · Trained ${esc(fmtMaybe(aiSt.trained_at, "Not provided"))} · ${esc(fmtMaybe(aiSt.dataset_provenance, "Provenance not provided"))}</div>
+          <div class="grid-3" style="margin-top:10px;">
+            ${modelDefs.map(d => {
+              const info = m[d.key] || {};
+              const met = metricOf(info);
+              const base = baselineOf(info);
+              return `<div class="mini-card sev-${valTone}">
+                <div class="mini-top"><strong>${esc(d.label)}</strong>${StatusPill(valLabel, { tone: valTone, label: valLabel })}</div>
+                <div class="muted">${esc(met.label)}: <strong>${esc(pctVal(met.value))}</strong></div>
+                <div class="muted">Baseline: <strong>${base == null ? "Not provided" : esc(pctVal(base))}</strong></div>
+                <div class="muted" style="font-size:11px;">${esc(fmtMaybe(info.val_mae_m != null ? `Val MAE ${info.val_mae_m} m` : (info.val_f1 != null ? `Val F1 ${pctVal(info.val_f1)}` : "No secondary metric provided")))}</div>
+              </div>`;
+            }).join("")}
+          </div>
+        </div>
+
+        <div class="panel" style="margin-top:12px;">
+          <div class="panel-head"><h2 class="panel-title">${ico("admin")} Model vs Baseline</h2><span class="muted">Validation metrics from API</span></div>
+          ${ModelBaselineChart({ groups, note: "Baseline values not provided by current API calls" })}
+        </div>
+
+        <div class="panel" style="margin-top:12px;">
+          <div class="panel-head"><h2 class="panel-title">${ico("sensor")} Prediction Records (Distinguished from Confirmed Incidents)</h2><span class="muted">${esc(fmtMaybe((aiSt.active_hazards || []).join(", "), "Active hazards not provided"))}</span></div>
           <div class="table-wrap"><table>
             <thead><tr><th>Hazard</th><th>Location</th><th>Predicted Risk</th><th>Peak / Metric</th><th>Confidence</th><th>Horizon</th><th>Freshness</th></tr></thead>
-            <tbody>${flPreds.concat(lsPreds).slice(0, 12).map(p => `<tr>
-              <td><strong>${esc(p.hazard_type)}</strong></td>
-              <td>${esc(p.location_name)}</td>
+            <tbody>${(flPreds || []).concat(lsPreds || []).slice(0, 12).map(p => `<tr>
+              <td><strong>${esc(fmtMaybe(p.hazard_type, "Not provided"))}</strong></td>
+              <td>${esc(fmtMaybe(p.location_name, "Not provided"))}</td>
               <td>${sevPill(p.risk_level)}</td>
-              <td>${p.predicted_peak_value ?? "—"} ${esc(p.predicted_peak_unit || "")}</td>
+              <td>${esc(fmtMaybe(p.predicted_peak_value, "—"))} ${esc(fmtMaybe(p.predicted_peak_unit, ""))}</td>
               <td>${p.confidence_interval ? `${Math.round(p.confidence_interval[0] * 100)}–${Math.round(p.confidence_interval[1] * 100)}%` : "—"}</td>
-              <td>${p.forecast_horizon_hours || "—"}h</td>
+              <td>${esc(fmtMaybe(p.forecast_horizon_hours, "—"))}h</td>
               <td>${sevPill(p.data_status)}</td>
-            </tr>`).join("")}</tbody>
+            </tr>`).join("") || `<tr><td colspan="7" class="muted">No prediction records provided.</td></tr>`}</tbody>
           </table></div>
         </div>`;
       return;
