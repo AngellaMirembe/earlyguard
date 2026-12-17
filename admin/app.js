@@ -196,6 +196,45 @@ function StatusStepper({ steps = [], current = "", title = "Status" } = {}) {
   </div>`;
 }
 
+function ArrivalTimeline(items = [], opts = {}) {
+  const list = Array.isArray(items) ? items : [];
+  const title = esc(fmtMaybe(opts.title, "Arrival Timeline"));
+  const notes = list.length ? list : [{ incident_code: "No arrivals", status: "unknown" }];
+  return `<div class="ui-timeline">
+    <div class="ui-six-head"><strong>${title}</strong><span class="muted">${list.length ? `${list.length} incoming` : "No arrival data"}</span></div>
+    <div class="ui-timeline-list">${notes.map((c, i) => {
+      const m = riskMeta(c.severity || c.status || "unknown");
+      const code = esc(fmtMaybe(c.incident_code, "Case"));
+      const hazard = esc(labelize(c.hazard_type, "Hazard"));
+      const loc = esc(fmtMaybe(c.location_label, "Location not provided"));
+      const when = fmtMaybe(c.created_at, "—");
+      const time = when !== "—" && !Number.isNaN(Date.parse(when))
+        ? new Date(when).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        : "—";
+      const eta = fmtMaybe(c.eta_minutes, "ETA not provided");
+      const casualties = fmtMaybe(c.casualties_estimate, "—");
+      const marker = m.key === "red"
+        ? `<circle cx="11" cy="11" r="4.5" fill="currentColor"/>`
+        : m.key === "amber"
+          ? `<circle cx="11" cy="11" r="4" fill="currentColor"/>`
+          : `<path d="M11 5.5 15.5 11 11 16.5 6.5 11 11 5.5Z" fill="currentColor"/>`;
+      return `<div class="ui-timeline-item ui-tone-${m.key}">
+        <div class="ui-timeline-mark" style="color:${m.color};">
+          <svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true">
+            ${i < notes.length - 1 ? `<line x1="11" y1="15" x2="11" y2="28" stroke="#DCE4EE" stroke-width="2"/>` : ""}
+            ${marker}
+          </svg>
+        </div>
+        <div class="ui-timeline-body">
+          <div class="ui-timeline-top"><strong>${code}</strong>${StatusPill(labelize(c.severity || c.status, m.label), { tone: m.key, label: labelize(c.severity || c.status, m.label) })}</div>
+          <div class="muted">${hazard} · ${loc} · Reported ${esc(time)}</div>
+          <div class="ui-timeline-foot">${esc(casualties)} casualties · ${esc(eta)}</div>
+        </div>
+      </div>`;
+    }).join("")}</div>
+  </div>`;
+}
+
 function StatusPill(status, opts = {}) {
   const m = opts.tone ? riskMeta(opts.tone) : statusMeta(status);
   const label = esc(opts.label || m.label || labelize(status, "Unknown"));
@@ -255,12 +294,16 @@ function SixHourStrip(items = [], opts = {}) {
 }
 
 function CapacityBar({ label, used, total, unit = "", level, showPercent = true } = {}) {
-  const hasNums = Number.isFinite(Number(used)) && Number.isFinite(Number(total)) && Number(total) > 0;
+  const hasUsed = Number.isFinite(Number(used));
+  const hasTotal = Number.isFinite(Number(total)) && Number(total) > 0;
+  const hasNums = hasUsed && hasTotal;
   const pct = hasNums ? Math.max(0, Math.min(100, (Number(used) / Number(total)) * 100)) : null;
   const derived = pct == null ? "" : (pct >= 90 ? "red" : (pct >= 65 ? "amber" : "green"));
   const m = riskMeta(level || derived || "unknown");
   const pctLabel = pct == null ? "No data" : `${Math.round(pct)}%`;
-  const valueLabel = hasNums ? `${fmtMaybe(used, "—")}/${fmtMaybe(total, "—")}${unit ? ` ${unit}` : ""}` : "Not available";
+  const valueLabel = hasNums
+    ? `${fmtMaybe(used, "—")}/${fmtMaybe(total, "—")}${unit ? ` ${unit}` : ""}`
+    : (hasUsed ? `${fmtMaybe(used, "—")}${unit ? ` ${unit}` : ""} · total not provided` : "Not available");
   return `<div class="ui-capacity">
     <div class="ui-capacity-head">
       <span class="ui-capacity-label">${esc(fmtMaybe(label, "Capacity"))}</span>
@@ -512,8 +555,6 @@ const ROLE_NAVS = {
     { id: "alerts", label: "Alerts", icon: "siren" },
     { id: "messages", label: "Messages", icon: "message" },
     { id: "map", label: "Risk Map", icon: "map", more: true },
-    { id: "health_ambulances", label: "Ambulances", icon: "responder", more: true },
-    { id: "health_supplies", label: "Medical Supplies", icon: "hospital", more: true },
     { id: "reports", label: "Reports", icon: "admin", more: true },
     { id: "profile", label: "Profile", icon: "profile", more: true },
   ],
@@ -1189,18 +1230,60 @@ async function renderActivePage() {
       </div>`;
 
       if (activePage === "health_home") {
-        ws.innerHTML = `${scopeStrip}${renderKpiStrip(sum.kpis)}
-          <div class="grid-12">
+        const cases = h.incoming_cases || [];
+        const hospitals = h.hospitals || [];
+        const ambulances = h.ambulances || [];
+        const supplies = h.supplies || [];
+        const sevRank = { critical: 4, high: 3, moderate: 2, low: 1 };
+        const topPre = [...cases].sort((a, b) => (sevRank[String(b.severity || "").toLowerCase()] || 0) - (sevRank[String(a.severity || "").toLowerCase()] || 0))[0];
+        const preTone = riskBandKey(topPre?.severity || "unknown");
+        const preMeta = riskMeta(preTone);
+        const beds = hospitals.reduce((n, f) => n + (Number(f.emergency_beds_available) || 0), 0);
+        const ambAvail = ambulances.filter(a => a.availability_status === "available").length;
+        const supAdeq = supplies.filter(s => s.status === "adequate").length;
+        const ratioLevel = (used, total) => {
+          if (!total) return "unknown";
+          const r = used / total;
+          return r >= 0.6 ? "green" : (r >= 0.3 ? "amber" : "red");
+        };
+        const preTime = topPre?.created_at && !Number.isNaN(Date.parse(topPre.created_at))
+          ? new Date(topPre.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          : "—";
+
+        ws.innerHTML = `${scopeStrip}
+          <div class="health-prealert ui-tone-${preTone}" role="status">
+            <div class="health-prealert-icon">${ico("siren", 30)}</div>
+            <div class="health-prealert-body">
+              <div class="health-prealert-title">
+                <strong>${topPre ? "PRE-ALERT RECEIVED" : "NO ACTIVE PRE-ALERTS"}</strong>
+                ${StatusPill(preMeta.label, { tone: preTone, label: preMeta.label })}
+              </div>
+              <div class="health-prealert-text">${topPre
+                ? `${esc(fmtMaybe(topPre.incident_code, "Case"))} · ${esc(labelize(topPre.hazard_type, "Hazard"))} near ${esc(fmtMaybe(topPre.location_label, "Location not provided"))} · ${esc(fmtMaybe(topPre.casualties_estimate, "—"))} expected casualties · Reported ${esc(preTime)}`
+                : "Monitoring flood, landslide and motorcycle crash channels. Arrival time not provided by the API."}</div>
+            </div>
+            <button class="btn btn-sm" onclick="navigate('health_cases')">All Cases</button>
+          </div>
+
+          <div class="section-label">Response Capacity</div>
+          <div class="grid-3">
+            ${CapacityBar({ label: `ER beds · ${beds} available`, used: beds, total: null, unit: " beds" })}
+            ${CapacityBar({ label: "Ambulances available", used: ambAvail, total: ambulances.length, unit: " units", level: ratioLevel(ambAvail, ambulances.length) })}
+            ${CapacityBar({ label: "Medical supplies adequate", used: supAdeq, total: supplies.length, unit: " items", level: ratioLevel(supAdeq, supplies.length) })}
+          </div>
+
+          <div class="section-label" style="margin-top:12px;">Casualty Arrivals</div>
+          <div class="grid-2">
             <div class="panel">
-              <div class="panel-head"><h2 class="panel-title">${ico("sos")} Incoming 3-Hazard Casualties</h2><button class="btn btn-sm" onclick="navigate('health_cases')">All Cases</button></div>
-              ${renderHealthCasesTable(h.incoming_cases)}
+              <div class="panel-head"><h2 class="panel-title">${ico("sos")} Arrival Timeline</h2><button class="btn btn-sm" onclick="navigate('health_referrals')">Referrals</button></div>
+              ${ArrivalTimeline(cases.slice(0, 6), { title: "Incoming 3-Hazard Cases" })}
             </div>
             <div class="panel">
-              <div class="panel-head"><h2 class="panel-title">${ico("responder")} Ambulance Fleet</h2><button class="btn btn-sm" onclick="navigate('health_ambulances')">Manage</button></div>
-              <div class="sub-grid" style="grid-template-columns:1fr;">${(h.ambulances || []).map(a => `<div class="mini-card sev-${a.availability_status === "available" ? "green" : "red"}">
-                <div class="mini-top"><strong>${esc(a.vehicle_reg)}</strong>${sevPill(a.availability_status)}</div>
-                <div class="muted">${esc(a.facility_name)} · ${esc(a.crew_lead)}</div>
-              </div>`).join("")}</div>
+              <div class="panel-head"><h2 class="panel-title">${ico("hospital")} Next Steps</h2></div>
+              <div class="sub-grid" style="grid-template-columns:1fr;">
+                <button class="quick-btn" onclick="navigate('health_readiness')">${ico("hospital", 28)}<span>Readiness, Ambulances &amp; Supplies</span></button>
+                <button class="quick-btn" onclick="navigate('health_referrals')">${ico("message", 28)}<span>Manage Referrals</span></button>
+              </div>
             </div>
           </div>`;
         return;
@@ -1210,16 +1293,42 @@ async function renderActivePage() {
         return;
       }
       if (activePage === "health_readiness") {
-        ws.innerHTML = `${scopeStrip}<div class="panel"><div class="panel-head"><h2 class="panel-title">${ico("hospital")} Hospital Readiness &amp; ER Bed Management</h2></div>
-          <div class="sub-grid">${(h.hospitals || []).map(f => `<div class="mini-card sev-green">
-            <div class="mini-top"><strong>${esc(f.name)}</strong>${sevPill(f.availability_status)}</div>
-            <div class="muted">Available ER Beds: <strong>${f.emergency_beds_available ?? 0}</strong></div>
-            <div style="display:flex;gap:6px;margin-top:4px;">
-              <input id="beds-${f.id}" type="number" min="0" value="${f.emergency_beds_available ?? 10}" style="width:80px;margin:0;padding:4px 6px;" />
-              <select id="hst-${f.id}" style="width:auto;margin:0;padding:4px 6px;"><option value="operational">Operational</option><option value="limited">Limited</option><option value="full">Full</option></select>
-              <button class="btn btn-sm btn-teal" onclick="saveHospitalBeds('${f.id}')">Update</button>
-            </div>
-          </div>`).join("")}</div></div>`;
+        ws.innerHTML = `${scopeStrip}
+          <div class="panel">
+            <div class="panel-head"><h2 class="panel-title">${ico("hospital")} Hospital Readiness &amp; ER Bed Management</h2></div>
+            <div class="sub-grid">${(h.hospitals || []).map(f => `<div class="mini-card sev-green">
+              <div class="mini-top"><strong>${esc(fmtMaybe(f.name, "Facility"))}</strong>${sevPill(f.availability_status)}</div>
+              <div class="muted">Available ER Beds: <strong>${esc(fmtMaybe(f.emergency_beds_available, "Not provided"))}</strong></div>
+              <div style="display:flex;gap:6px;margin-top:4px;">
+                <input id="beds-${f.id}" type="number" min="0" value="${f.emergency_beds_available ?? 10}" style="width:80px;margin:0;padding:4px 6px;" />
+                <select id="hst-${f.id}" style="width:auto;margin:0;padding:4px 6px;"><option value="operational">Operational</option><option value="limited">Limited</option><option value="full">Full</option></select>
+                <button class="btn btn-sm btn-teal" onclick="saveHospitalBeds('${f.id}')">Update</button>
+              </div>
+            </div>`).join("") || `<div class="muted">No hospital readiness data provided.</div>`}</div>
+          </div>
+
+          <div class="panel" style="margin-top:12px;">
+            <div class="panel-head"><h2 class="panel-title">${ico("responder")} Ambulance Fleet</h2><span class="muted">Merged from Ambulances</span></div>
+            <div class="sub-grid">${(h.ambulances || []).map(a => `<div class="mini-card sev-${a.availability_status === "available" ? "green" : "red"}">
+              <div class="mini-top"><strong>${esc(fmtMaybe(a.vehicle_reg, "Ambulance"))}</strong>${sevPill(a.availability_status)}</div>
+              <div class="muted">${esc(fmtMaybe(a.facility_name, "Facility not provided"))} · ${esc(fmtMaybe(a.crew_lead, "Crew not provided"))}</div>
+              <div class="muted" style="font-size:11px;">${a.current_hazard_type ? `Assigned: ${esc(a.current_hazard_type.toUpperCase())}` : esc(fmtMaybe(a.equipment_status, "Equipment status not provided"))}</div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">
+                <button class="btn btn-sm" onclick="updateAmbulance('${a.id}','available',null)">Available</button>
+                <button class="btn btn-sm btn-red" onclick="updateAmbulance('${a.id}','en_route','road_crash')">Crash</button>
+                <button class="btn btn-sm btn-teal" onclick="updateAmbulance('${a.id}','en_route','flood')">Flood</button>
+                <button class="btn btn-sm btn-navy" onclick="updateAmbulance('${a.id}','en_route','landslide')">Landslide</button>
+              </div>
+            </div>`).join("") || `<div class="muted">No ambulance data provided.</div>`}</div>
+          </div>
+
+          <div class="panel" style="margin-top:12px;">
+            <div class="panel-head"><h2 class="panel-title">${ico("hospital")} Medical Supplies</h2><span class="muted">Merged from Medical Supplies</span></div>
+            <div class="sub-grid">${(h.supplies || []).map(s => `<div class="mini-card sev-${s.status === "adequate" ? "green" : "amber"}">
+              <div class="mini-top"><strong>${esc(fmtMaybe(s.item_name, "Supply item"))}</strong>${sevPill(`${fmtMaybe(s.quantity, "—")} ${fmtMaybe(s.unit, "")}`.trim())}</div>
+              <div class="muted">Hazard Scope: <strong>${esc(labelize(s.supported_hazard, "Not provided").toUpperCase())}</strong> · Exp: ${esc(fmtMaybe(s.expiry_date, "—"))}</div>
+            </div>`).join("") || `<div class="muted">No supply data provided.</div>`}</div>
+          </div>`;
         return;
       }
       if (activePage === "health_ambulances") {

@@ -583,6 +583,30 @@ tr:last-child td { border-bottom: none; }
 .ui-step-line { flex:1; min-width:18px; height:2px; background:#DCE4EE; margin-top:13px; border-radius:99px; }
 .ui-step-line.done { background:#269B70; }
 
+.health-prealert {
+  display:flex; align-items:flex-start; gap:12px; padding:12px 14px; margin-bottom:12px;
+  border:1px solid var(--border); border-left:5px solid #8A9BAF; border-radius:12px;
+  background:var(--card); box-shadow:var(--shadow-card);
+}
+.health-prealert.ui-tone-red { border-left-color:#D94D4D; background:#FFF8F8; }
+.health-prealert.ui-tone-amber { border-left-color:#D99A38; background:#FFFCF5; }
+.health-prealert.ui-tone-green { border-left-color:#269B70; background:#F7FCFA; }
+.health-prealert-icon { width:34px; height:34px; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
+.health-prealert-body { flex:1; min-width:0; }
+.health-prealert-title { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:4px; }
+.health-prealert-title strong { font-size:13px; letter-spacing:.3px; color:var(--text); }
+.health-prealert-text { font-size:12px; color:var(--muted); line-height:1.45; }
+
+.ui-timeline { padding:2px 0; }
+.ui-timeline-list { display:flex; flex-direction:column; gap:0; }
+.ui-timeline-item { display:flex; gap:10px; min-width:0; }
+.ui-timeline-mark { width:22px; height:30px; flex-shrink:0; }
+.ui-timeline-body { padding:4px 0 12px; min-width:0; flex:1; }
+.ui-timeline-top { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:3px; }
+.ui-timeline-top strong { font-size:12.5px; color:var(--text); }
+.ui-timeline-body .muted { font-size:11.5px; }
+.ui-timeline-foot { font-size:11px; font-weight:700; color:var(--muted); margin-top:4px; }
+
 .ui-six-strip { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px; box-shadow:var(--shadow-card); }
 .ui-six-head { display:flex; justify-content:space-between; gap:10px; align-items:baseline; margin-bottom:10px; flex-wrap:wrap; }
 .ui-six-head strong { font-size:13px; color:var(--text); }
