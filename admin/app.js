@@ -1135,12 +1135,14 @@ async function renderActivePage() {
           <div class="panel-head"><h2 class="panel-title">${ico("map")} Villages at Risk (in order)</h2><span class="muted">Reference locations · ${esc((COUNTRY_FOCUS[cc] || COUNTRY_FOCUS.UG).name)}</span></div>
           <div class="sub-grid">${villages.map((v, i) => {
             const m = riskMeta(v.rk);
+            const name = v.title || v.name || "Location";
+            const detail = v.metric_summary || v.detail || "Details not provided";
             return `<div class="mini-card sev-${v.rk}">
               <div class="mini-top">
-                <strong>${i + 1}. ${esc(v.name)}</strong>
+                <strong>${i + 1}. ${esc(name)}</strong>
                 ${StatusPill(m.label, { tone: m.key, label: m.label })}
               </div>
-              <div class="muted">${esc(hazardLabel(v.type))} · ${esc(fmtMaybe(v.detail, "Details not provided"))}</div>
+              <div class="muted">${esc(hazardLabel(v.hazard_type || v.type))} · ${esc(fmtMaybe(detail, "Details not provided"))}</div>
             </div>`;
           }).join("") || `<div class="muted">No village risk data available.</div>`}</div>
         </div>
