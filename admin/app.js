@@ -1092,8 +1092,9 @@ async function renderActivePage() {
       const cur = assigns.find(a => !["resolved", "rejected"].includes(a.status));
       const cc = document.getElementById("country-select")?.value || "UG";
       const riskRank = { red: 3, amber: 2, green: 1, slate: 0 };
-      const villages = (COUNTRY_POINTS[cc] || COUNTRY_POINTS.UG || [])
-        .map(p => ({ ...p, rk: riskBandKey(p.b) }))
+      const countryPts = (COUNTRY_POINTS[cc]?.points || COUNTRY_POINTS.UG?.points || []);
+      const villages = countryPts
+        .map(p => ({ ...p, rk: riskBandKey(p.severity || p.b) }))
         .sort((a, b) => (riskRank[b.rk] || 0) - (riskRank[a.rk] || 0));
       const topRisk = villages[0]?.rk || "unknown";
       const topRiskLabel = labelize(topRisk === "unknown" ? "unknown" : topRisk, "Unknown");
