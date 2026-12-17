@@ -607,6 +607,20 @@ tr:last-child td { border-bottom: none; }
 .ui-timeline-body .muted { font-size:11.5px; }
 .ui-timeline-foot { font-size:11px; font-weight:700; color:var(--muted); margin-top:4px; }
 
+.drill-banner {
+  display:flex; align-items:flex-start; gap:12px; padding:11px 14px; margin-bottom:12px;
+  border:1px solid #D99A38; border-left:5px solid #D99A38; border-radius:12px;
+  background:#FFF7CC; box-shadow:var(--shadow-card);
+}
+body.dark .drill-banner { background:#3B2F12; }
+.drill-icon { width:30px; height:30px; flex-shrink:0; display:flex; align-items:center; justify-content:center; color:#7A5B00; }
+body.dark .drill-icon { color:#FFD98A; }
+.drill-body { flex:1; min-width:0; }
+.drill-title { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:3px; }
+.drill-title strong { font-size:12.5px; letter-spacing:.4px; color:#7A5B00; }
+body.dark .drill-title strong { color:#FFD98A; }
+.drill-body .muted { font-size:11.5px; }
+
 .ui-six-strip { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px; box-shadow:var(--shadow-card); }
 .ui-six-head { display:flex; justify-content:space-between; gap:10px; align-items:baseline; margin-bottom:10px; flex-wrap:wrap; }
 .ui-six-head strong { font-size:13px; color:var(--text); }

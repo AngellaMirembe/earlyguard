@@ -319,13 +319,14 @@ function CapacityBar({ label, used, total, unit = "", level, showPercent = true 
 function SensorDots(sensors = [], opts = {}) {
   const list = Array.isArray(sensors) ? sensors : [];
   const title = esc(fmtMaybe(opts.title, "Sensors"));
+  const note = esc(fmtMaybe(opts.note, list.length ? `${list.length} sensor${list.length === 1 ? "" : "s"}` : "No data available"));
   const items = list.length ? list : [{ label: "No sensors", status: "unknown" }];
   const summary = { red: 0, amber: 0, green: 0, slate: 0 };
   items.forEach(s => { summary[(statusMeta(s.status || s.level).key)]++; });
   return `<div class="ui-sensor-dots">
     <div class="ui-sensor-head">
       <strong>${title}</strong>
-      <span class="muted">${list.length ? `${list.length} sensor${list.length === 1 ? "" : "s"}` : "No data available"}</span>
+      <span class="muted">${note}</span>
     </div>
     <div class="ui-sensor-grid">${items.map(s => {
       const m = statusMeta(s.status || s.level || "unknown");
@@ -1100,9 +1101,114 @@ async function renderActivePage() {
 
     // 4. DISTRICT OVERVIEW (Section 6A)
     if (activePage === "district_home") {
-      const [sum, incs, dist] = await Promise.all([api("/ops/role-summary"), api("/ops/incidents"), api("/ops/district/overview")]);
+      const [sumRes, incsRes, distRes] = await Promise.allSettled([
+        api("/ops/role-summary"), api("/ops/incidents"), api("/ops/district/overview")
+      ]);
+      const sum = sumRes.status === "fulfilled" ? sumRes.value : { kpis: [] };
+      const incs = incsRes.status === "fulfilled" ? incsRes.value : [];
+      const dist = distRes.status === "fulfilled" ? distRes.value : {};
+      const distNote = distRes.status === "fulfilled"
+        ? ""
+        : "District overview data not provided by the API — showing labelled placeholders.";
+      const refPoints = COUNTRY_POINTS.UG?.points || [];
+      const apiCommunities = dist.communities || [];
+      const communities = apiCommunities.length ? apiCommunities : refPoints.map(p => ({
+        name: p.title, lat: p.lat, lng: p.lng,
+        hazard_profile: hazardLabel(p.hazard_type),
+        population_estimate: null, preferred_language: null, placeholder: true,
+      }));
+      const communitySource = apiCommunities.length
+        ? "Reference map points · Uganda"
+        : "Reference locations · community API data unavailable";
+      const riskRank = { red: 3, amber: 2, green: 1, slate: 0 };
+      const communityRisk = communities.map(c => {
+        const lat = Number(c.lat), lng = Number(c.lng);
+        const nearest = refPoints
+          .map(p => ({ ...p, km: Number.isFinite(lat) && Number.isFinite(lng) ? distKm(lat, lng, Number(p.lat), Number(p.lng)) : Infinity }))
+          .sort((a, b) => a.km - b.km)[0] || null;
+        const hasRef = !!nearest && Number.isFinite(nearest.km) && nearest.km <= 50;
+        const rk = hasRef ? riskBandKey(nearest.severity || nearest.b) : "slate";
+        return { ...c, rk, m: riskMeta(rk), nearest, hasRef };
+      }).sort((a, b) => (riskRank[b.rk] || 0) - (riskRank[a.rk] || 0) || ((a.nearest?.km ?? Infinity) - (b.nearest?.km ?? Infinity)));
+
+      const pending = incs.filter(i => {
+        const v = String(i.verification_status || "").toLowerCase();
+        const r = String(i.response_status || "").toLowerCase();
+        return v === "pending" || r === "awaiting_review";
+      });
+      const warningKpi = (sum.kpis || []).find(k => k.id === "dist_warn");
+      const activeWarnings = fmtMaybe(warningKpi?.value, "Not provided");
+      const warningSub = fmtMaybe(warningKpi?.sub, "Active warning count not provided by the API");
+      const sensorFaults = incs.filter(i => i.hazard === "sensor_fault").slice(0, 8).map(i => {
+        const verified = String(i.verification_status || "").toLowerCase() === "verified";
+        return {
+          label: fmtMaybe(i.location || i.code, "Sensor report"),
+          level: verified ? "red" : "amber",
+          statusLabel: verified ? "Fault verified" : "Awaiting review",
+        };
+      });
+
       ws.innerHTML = `
+        <div class="panel">
+          <div class="panel-head"><h2 class="panel-title">${ico("sensor")} District Forecast Overview</h2><span class="pill pill-slate">PLACEHOLDER SERIES</span></div>
+          ${ForecastChart({
+            title: "Risk forecast — next 6 hours",
+            points: [],
+            range: [],
+            labels: ["+1h", "+2h", "+3h", "+4h", "+5h", "+6h"],
+            yLabel: "No forecast values, range or threshold in current API calls"
+          })}
+          <div class="muted" style="font-size:11px;margin-top:8px;">Forecast fields are not provided by the district API calls. Showing a labelled placeholder until a feed is available.</div>
+          ${distNote ? `<div class="muted" style="font-size:11px;margin-top:4px;">${esc(distNote)}</div>` : ""}
+        </div>
+
+        <div class="section-label" style="margin-top:12px;">Community &amp; Approval Focus</div>
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head"><h2 class="panel-title">${ico("shelter")} Risk by Community</h2><span class="muted">${esc(communitySource)}</span></div>
+            <div class="sub-grid" style="grid-template-columns:1fr;">
+              ${communityRisk.map((c, i) => `<div class="mini-card sev-${c.rk}">
+                <div class="mini-top"><strong>${i + 1}. ${esc(fmtMaybe(c.name, "Community"))}</strong>${StatusPill(c.m.label, { tone: c.rk, label: c.m.label })}</div>
+                <div class="muted">${esc(fmtMaybe(c.hazard_profile, "Hazard profile not provided"))} · Pop ${esc(fmtMaybe(c.population_estimate, "not provided"))} · ${esc(fmtMaybe(c.preferred_language, "Language not provided"))}</div>
+                <div class="muted" style="font-size:11px;">${c.placeholder
+                  ? "Reference location placeholder · population &amp; language not provided"
+                  : (c.hasRef
+                    ? `Reference point: ${esc(fmtMaybe(c.nearest.title, "Location"))} · ${esc(fmtDist(c.nearest.km))}`
+                    : "Risk level not provided by the API")}</div>
+              </div>`).join("") || `<div class="muted">No community data provided.</div>`}
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2 class="panel-title">${ico("siren")} Approval Queue</h2><button class="btn btn-sm" onclick="navigate('alerts')">Warning Desk</button></div>
+            ${RiskCard({
+              title: "Alert / Report Approval",
+              value: `${pending.length} pending`,
+              level: pending.length ? "amber" : "green",
+              icon: "siren",
+              sub: pending.length
+                ? `${fmtMaybe(pending[0].code, "Case")} · ${labelize(pending[0].hazard, "Hazard")} · ${fmtMaybe(pending[0].location, "Location not provided")}`
+                : "No pending approvals in the current incident feed.",
+              meta: `Active warnings: ${activeWarnings} · ${warningSub}`,
+              action: `<div class="ui-risk-actions">
+                <button class="btn btn-sm btn-teal" onclick="navigate('incidents')">Review Queue</button>
+                <button class="btn btn-sm" onclick="navigate('alerts')">Open Alerts</button>
+              </div>`
+            })}
+          </div>
+        </div>
+
+        <div class="section-label" style="margin-top:12px;">Sensor Health</div>
+        ${SensorDots(sensorFaults, {
+          title: "SensorDots Health Strip",
+          note: sensorFaults.length
+            ? `${sensorFaults.length} sensor-fault report(s) in current feed · station status not provided`
+            : "No sensor-health field in current API calls"
+        })}
+
+        <div class="section-label" style="margin-top:12px;">Operational Snapshot</div>
         ${renderKpiStrip(sum.kpis)}
+
+        <div class="section-label" style="margin-top:12px;">District Operations</div>
         <div class="grid-12">
           <div class="panel">
             <div class="panel-head"><h2 class="panel-title">${ico("map")} District Risk Map</h2>${mapControlsHtml()}</div>
@@ -1113,13 +1219,13 @@ async function renderActivePage() {
             <div class="panel-head"><h2 class="panel-title">${ico("shelter")} Resource Readiness</h2><button class="btn btn-sm" onclick="navigate('resources')">Allocate</button></div>
             <div class="sub-grid" style="grid-template-columns:1fr;">
               ${(dist.resources || []).slice(0, 4).map(r => `<div class="mini-card sev-${r.available_qty > 5 ? "green" : "amber"}">
-                <div class="mini-top"><strong>${esc(r.name)}</strong>${sevPill(`${r.available_qty} ${r.unit}`)}</div>
-                <div class="muted">${esc(r.location)} · Allocated: ${r.allocated_qty}</div>
-              </div>`).join("")}
+                <div class="mini-top"><strong>${esc(fmtMaybe(r.name, "Resource"))}</strong>${sevPill(`${fmtMaybe(r.available_qty, "—")} ${fmtMaybe(r.unit, "")}`.trim())}</div>
+                <div class="muted">${esc(fmtMaybe(r.location, "Location not provided"))} · Allocated: ${esc(fmtMaybe(r.allocated_qty, "Not provided"))}</div>
+              </div>`).join("") || `<div class="muted">No resource data provided.</div>`}
             </div>
           </div>
         </div>
-        <div class="panel">
+        <div class="panel" style="margin-top:12px;">
           <div class="panel-head"><h2 class="panel-title">${ico("siren")} Active District Incidents</h2><button class="btn btn-sm btn-teal" onclick="navigate('incidents')">View All</button></div>
           ${renderIncidentsTable(incs, 8)}
         </div>`;
@@ -1593,7 +1699,14 @@ async function renderActivePage() {
 
     if (activePage === "simulator") {
       const saved = await api("/ops/simulations");
-      ws.innerHTML = `<div class="grid-12">
+      ws.innerHTML = `<div class="drill-banner" role="status">
+        <div class="drill-icon">${ico("siren", 28)}</div>
+        <div class="drill-body">
+          <div class="drill-title"><strong>DRILL MODE — SIMULATED ONLY</strong>${StatusPill("Simulated", { tone: "amber", label: "Simulated" })}</div>
+          <div class="muted">Exercise data is for training and comparison only. No live warning is broadcast from this page.</div>
+        </div>
+      </div>
+      <div class="grid-12">
         <div class="panel">
           <div class="panel-head"><h2 class="panel-title">${ico("admin")} Parameterized Disaster Simulator</h2><span class="pill pill-slate">SIMULATED ONLY</span></div>
           <form onsubmit="runParamSim(event)">
