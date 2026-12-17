@@ -248,9 +248,9 @@ function StatusPill(status, opts = {}) {
   return `<span class="ui-status-pill ui-tone-${m.key}" title="${label}"><span class="ui-status-icon">${icon}</span><span>${label}</span></span>`;
 }
 
-function RiskCard({ title, value, level, sub, icon = "siren", meta, action } = {}) {
+function RiskCard({ title, value, level, sub, icon = "siren", meta, action, statusLabel } = {}) {
   const m = riskMeta(level);
-  const label = labelize(level, m.label);
+  const label = fmtMaybe(statusLabel, labelize(level, m.label));
   const safeTitle = esc(fmtMaybe(title, "Risk"));
   const safeValue = esc(fmtMaybe(value, "—"));
   const safeSub = esc(fmtMaybe(sub, "No data available"));
@@ -479,6 +479,84 @@ function ModelBaselineChart({ groups = [], note = "" } = {}) {
       <span><i class="ui-legend-swatch" style="background:#123B62"></i>Model (API metric)</span>
       <span><i class="ui-legend-swatch" style="background:#8A9BAF"></i>Baseline</span>
       <span><i class="ui-legend-dash" style="border-color:#8A9BAF"></i>Baseline not provided</span>
+    </div>
+  </div>`;
+}
+
+function roadStatusMeta(status) {
+  const s = String(status || "").toLowerCase();
+  if (/closed|blocked|impassable|high|danger/.test(s)) return { ...RISK_UI.red, label: labelize(status, "Closed") };
+  if (/caution|warning|moderate|limited|watch/.test(s)) return { ...RISK_UI.amber, label: labelize(status, "Caution") };
+  if (/open|clear|normal|low|safe|ready/.test(s)) return { ...RISK_UI.green, label: labelize(status, "Open") };
+  return { ...RISK_UI.slate, label: labelize(status, "Not provided") };
+}
+
+function incidentHourBuckets(items = [], hours = 8) {
+  const now = new Date();
+  now.setMinutes(0, 0, 0);
+  const buckets = Array.from({ length: hours }, (_, i) => {
+    const start = new Date(now.getTime() - (hours - 1 - i) * 60 * 60 * 1000);
+    return {
+      startMs: start.getTime(),
+      endMs: start.getTime() + 60 * 60 * 1000,
+      label: start.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      count: 0,
+    };
+  });
+  let withTimestamp = 0, withoutTimestamp = 0, outsideWindow = 0;
+  (Array.isArray(items) ? items : []).forEach(item => {
+    const ms = Date.parse(item?.created_at);
+    if (!Number.isFinite(ms)) { withoutTimestamp++; return; }
+    withTimestamp++;
+    const b = buckets.find(x => ms >= x.startMs && ms < x.endMs);
+    if (b) b.count++; else outsideWindow++;
+  });
+  return {
+    buckets: withTimestamp ? buckets.map(({ label, count }) => ({ label, count })) : buckets.map(({ label }) => ({ label, count: null })),
+    withTimestamp,
+    withoutTimestamp,
+    outsideWindow,
+  };
+}
+
+function HourlyBars({ buckets = [], title = "Incidents by Hour", note = "" } = {}) {
+  const list = Array.isArray(buckets) && buckets.length
+    ? buckets
+    : Array.from({ length: 6 }, (_, i) => ({ label: `−${5 - i}h`, count: null }));
+  const W = 640, H = 250, pad = { t: 26, r: 18, b: 38, l: 40 };
+  const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+  const counts = list.map(b => Number(b?.count)).filter(Number.isFinite);
+  const max = Math.max(1, ...counts);
+  const slot = iw / list.length;
+  const bw = Math.max(14, Math.min(46, slot * 0.55));
+  const yFor = v => pad.t + ih - (v / max) * ih;
+  return `<div class="ui-hourly-bars">
+    <div class="ui-six-head"><strong>${esc(fmtMaybe(title, "Incidents by Hour"))}</strong><span class="muted">${esc(fmtMaybe(note, "Counts from incident timestamps"))}</span></div>
+    <div class="ui-hourly-svg-wrap">
+      <svg class="ui-hourly-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Incident counts by hour">
+        <rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="#FCFDFE"/>
+        ${[0, Math.round(max / 2), max].map(v => {
+          const y = yFor(v);
+          return `<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${W - pad.r}" y2="${y.toFixed(1)}" stroke="#E6EDF5" stroke-width="1"/>
+            <text x="${pad.l - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#7A8CA1">${v}</text>`;
+        }).join("")}
+        ${list.map((b, i) => {
+          const raw = b?.count;
+          const has = raw !== null && raw !== undefined && raw !== "" && Number.isFinite(Number(raw));
+          const v = has ? Number(raw) : 0;
+          const x = pad.l + i * slot + (slot - bw) / 2;
+          const y = yFor(v);
+          const h = has ? Math.max(2, pad.t + ih - y) : ih;
+          return `<rect x="${x.toFixed(1)}" y="${has ? y.toFixed(1) : pad.t}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4"
+              fill="${has ? "#123B62" : "#EEF2F6"}" ${has ? "" : 'stroke="#8A9BAF" stroke-dasharray="4 3"'} />
+            <text x="${(x + bw / 2).toFixed(1)}" y="${(has ? y - 6 : pad.t + 18).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="${has ? "#123B62" : "#7A8CA1"}">${has ? v : "No data"}</text>
+            <text x="${(x + bw / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="10" fill="#7A8CA1">${esc(fmtMaybe(b?.label, `H${i + 1}`))}</text>`;
+        }).join("")}
+      </svg>
+    </div>
+    <div class="ui-forecast-legend">
+      <span><i class="ui-legend-swatch" style="background:#123B62"></i>Incidents in hour</span>
+      <span><i class="ui-legend-dash" style="border-color:#8A9BAF"></i>Timestamp not provided</span>
     </div>
   </div>`;
 }
@@ -913,7 +991,7 @@ window.requestMapUserLocation = () => {
   }, () => alert("Could not get your location. Please allow location access."), { enableHighAccuracy: true, timeout: 8000 });
 };
 
-async function mountMap(containerId, showLocationGridId = null) {
+async function mountMap(containerId, showLocationGridId = null, onData = null) {
   const el = document.getElementById(containerId);
   if (!el) return;
   if (activeMapResizeObs) { try { activeMapResizeObs.disconnect(); } catch {} activeMapResizeObs = null; }
@@ -996,6 +1074,7 @@ async function mountMap(containerId, showLocationGridId = null) {
     });
 
     mapPlotted = plotted;
+    if (typeof onData === "function") onData(data);
     if (plotted.length) {
       activeMap.fitBounds(L.latLngBounds(bounds), { padding: [36, 36], maxZoom: 11 });
     } else {
@@ -1034,6 +1113,74 @@ function mapLegendHtml() {
     <span><span class="dot" style="background:#D94D4D;"></span> High</span>
     <span class="muted">· Floods, landslides &amp; road crashes</span>
   </div>`;
+}
+
+function riderRoadRows(data) {
+  const candidates = [
+    ...(data?.layers?.black_spots || []),
+    ...(data?.layers?.crashes || []),
+  ];
+  const seen = new Map();
+  candidates.forEach(row => {
+    if (!row || row.road_status == null || row.road_status === "") return;
+    const key = String(row.id || row.name || row.title || `${row.lat}-${row.lng}`);
+    if (!seen.has(key)) seen.set(key, row);
+  });
+  return Array.from(seen.values()).slice(0, 4);
+}
+
+function renderRiderRoadStatus(data) {
+  const rows = riderRoadRows(data);
+  const summary = document.getElementById("rider-road-summary");
+  const grid = document.getElementById("rider-road-status");
+  const rank = { red: 4, amber: 3, green: 2, slate: 1 };
+  const metas = rows.map(r => roadStatusMeta(r.road_status));
+  const worst = metas.reduce((best, m) => (rank[m.key] > rank[best.key] ? m : best), RISK_UI.slate);
+
+  if (summary) {
+    summary.innerHTML = rows.length
+      ? RiskCard({
+          title: "Road Status Now",
+          value: worst.label,
+          statusLabel: worst.label,
+          level: worst.key,
+          icon: "crash",
+          sub: `${rows.length} road corridor${rows.length === 1 ? "" : "s"} reported in the current map feed`,
+          meta: "Road status from existing map data · colour paired with label",
+          action: `<div class="ui-risk-actions">${StatusPill(worst.label, { tone: worst.key, label: worst.label })}<span class="muted">${esc(rows[0].is_simulated ? "Simulated road data" : "Road data not marked simulated")}</span></div>`,
+        })
+      : RiskCard({
+          title: "Road Status Now",
+          value: "Not provided",
+          statusLabel: "Not provided",
+          level: "unknown",
+          icon: "crash",
+          sub: "No road status field in the current map feed",
+          meta: "Awaiting road status from the existing map call",
+          action: `<div class="ui-risk-placeholder muted">Road status placeholder — no value provided</div>`,
+        });
+  }
+
+  if (grid) {
+    grid.innerHTML = rows.length
+      ? rows.map((r, i) => {
+          const m = metas[i];
+          const factors = Array.isArray(r.hazard_factors)
+            ? r.hazard_factors.join(", ")
+            : fmtMaybe(r.hazard_factors, "Hazard factors not provided");
+          return RiskCard({
+            title: fmtMaybe(r.name || r.title, "Road corridor"),
+            value: m.label,
+            statusLabel: m.label,
+            level: m.key,
+            icon: "crash",
+            sub: `${fmtMaybe(r.corridor, "Corridor not provided")} · ${factors}`,
+            meta: `Recent incidents: ${fmtMaybe(r.recent_incidents_count, "Not provided")}${r.is_simulated ? " · Simulated" : ""}`,
+            action: `<div class="ui-risk-actions">${StatusPill(m.label, { tone: m.key, label: m.label })}<span class="muted">Colour paired with label</span></div>`,
+          });
+        }).join("")
+      : `<div class="ui-risk-placeholder muted">Road status not provided by the current API call.</div>`;
+  }
 }
 
 // =========================================================================
@@ -1168,28 +1315,95 @@ async function renderActivePage() {
       return;
     }
 
-    // 3. POLICE OVERVIEW (Section 5A)
+    // 3. POLICE OVERVIEW (Section 5A — map first, with incident pattern)
     if (activePage === "police_home") {
       const [sum, incs, units] = await Promise.all([api("/ops/role-summary"), api("/ops/incidents"), api("/ops/police/units")]);
+      const incList = Array.isArray(incs) ? incs : [];
+      const unitList = Array.isArray(units) ? units : [];
+      const critical = incList.filter(i => String(i.severity || "").toLowerCase() === "critical").length;
+      const roadIncidents = incList.filter(i => i.hazard === "road_crash");
+      const roadCritical = roadIncidents.filter(i => String(i.severity || "").toLowerCase() === "critical").length;
+      const pending = incList.filter(i => ["awaiting_review", "pending"].includes(String(i.verification_status || i.response_status || "").toLowerCase())).length;
+      const availableUnits = unitList.filter(u => ["available", "standby"].includes(String(u.availability_status || "").toLowerCase())).length;
+      const deployedUnits = unitList.filter(u => String(u.availability_status || "").toLowerCase() === "deployed").length;
+      const topIncident = highestRiskLevel(incList);
+      const incidentLabel = incList.length ? labelize(topIncident, "Unknown") : "No live incidents";
+      const readinessLevel = unitList.length ? (availableUnits ? "green" : (deployedUnits ? "amber" : "slate")) : "slate";
+      const readinessLabel = unitList.length
+        ? (availableUnits ? "Ready" : (deployedUnits ? "Deployed" : "Unavailable"))
+        : "Not provided";
+      const roadLevel = roadCritical ? "red" : (roadIncidents.length ? "amber" : "green");
+      const roadLabel = riskMeta(roadLevel).label;
+      const hourly = incidentHourBuckets(incList, 8);
+      const hourNote = hourly.withTimestamp
+        ? `${hourly.withTimestamp} timed${hourly.withoutTimestamp ? ` · ${hourly.withoutTimestamp} no timestamp` : ""}${hourly.outsideWindow ? ` · ${hourly.outsideWindow} outside window` : ""}`
+        : "No timestamps provided — placeholders shown";
       ws.innerHTML = `
-        ${renderKpiStrip(sum.kpis)}
-        <div class="grid-12">
+        <div class="section-label">Police Command Snapshot</div>
+        <div class="grid-3">
+          ${RiskCard({
+            title: "Police Risk Now",
+            value: incidentLabel,
+            statusLabel: incList.length ? labelize(topIncident, "Unknown") : "Unknown",
+            level: topIncident,
+            icon: "siren",
+            sub: `${incList.length} live incident${incList.length === 1 ? "" : "s"} · ${critical} critical`,
+            meta: `Updated ${esc(fmtMaybe(sum?.generated_at, "Update time not provided"))}`,
+            action: `<div class="ui-risk-actions">${StatusPill(incList.length ? labelize(topIncident, "Unknown") : "Unknown", { tone: riskMeta(topIncident).key, label: incList.length ? labelize(topIncident, "Unknown") : "Unknown" })}<span class="muted">Colour paired with label</span></div>`,
+          })}
+          ${RiskCard({
+            title: "Unit Readiness",
+            value: unitList.length ? `${availableUnits}/${unitList.length}` : "Not provided",
+            statusLabel: readinessLabel,
+            level: readinessLevel,
+            icon: "police",
+            sub: `${deployedUnits} deployed · ${fmtMaybe(unitList.length, "Not provided")} units in feed`,
+            meta: "From /ops/police/units — field details unchanged",
+            action: `<div class="ui-risk-actions"><button class="btn btn-sm" onclick="navigate('police_units')">Manage Units</button></div>`,
+          })}
+          ${RiskCard({
+            title: "Road Emergencies",
+            value: roadIncidents.length,
+            statusLabel: roadLabel,
+            level: roadLevel,
+            icon: "crash",
+            sub: `${pending} report${pending === 1 ? "" : "s"} awaiting review`,
+            meta: `${fmtMaybe(roadCritical, "—")} critical road case(s) in current feed`,
+            action: `<div class="ui-risk-actions">${StatusPill(roadLabel, { tone: roadLevel, label: roadLabel })}<span class="muted">Colour paired with label</span></div>`,
+          })}
+        </div>
+
+        <div class="section-label" style="margin-top:12px;">Live Police &amp; Accident Map</div>
+        <div class="panel">
+          <div class="panel-head"><h2 class="panel-title">${ico("map")} Incident Map</h2>${mapControlsHtml()}</div>
+          ${mapLegendHtml()}
+          <div id="embed-map" class="map-box"></div>
+        </div>
+
+        <div class="section-label" style="margin-top:12px;">Pattern &amp; Deployment</div>
+        <div class="grid-2">
           <div class="panel">
-            <div class="panel-head"><h2 class="panel-title">${ico("map")} Live Police &amp; Accident Map</h2>${mapControlsHtml()}</div>
-            ${mapLegendHtml()}
-            <div id="embed-map" class="map-box"></div>
+            <div class="panel-head"><h2 class="panel-title">${ico("siren")} Incidents by Hour</h2><span class="muted">Last 8 hours</span></div>
+            ${HourlyBars({ buckets: hourly.buckets, title: "Incident Count by Hour", note: hourNote })}
           </div>
           <div class="panel">
             <div class="panel-head"><h2 class="panel-title">${ico("police")} Police Units</h2><button class="btn btn-sm" onclick="navigate('police_units')">Manage Units</button></div>
             <div class="sub-grid" style="grid-template-columns:1fr;">
-              ${units.map(u => `<div class="mini-card sev-${u.availability_status === "available" ? "green" : (u.availability_status === "deployed" ? "red" : "amber")}">
-                <div class="mini-top"><strong>${esc(u.unit_code)}</strong>${sevPill(u.availability_status)}</div>
-                <div class="muted">${u.officers_count} officers · ${esc(u.shift_notes || u.unit_type)}</div>
-              </div>`).join("")}
+              ${unitList.map(u => {
+                const m = statusMeta(u.availability_status);
+                const stLabel = labelize(u.availability_status, "Unknown");
+                return `<div class="mini-card sev-${m.key}">
+                  <div class="mini-top"><strong>${esc(fmtMaybe(u.unit_code, "Police unit"))}</strong>${StatusPill(stLabel, { tone: m.key, label: stLabel })}</div>
+                  <div class="muted">${esc(fmtMaybe(u.officers_count, "—"))} officers · ${esc(fmtMaybe(u.shift_notes || u.unit_type, "Details not provided"))}</div>
+                </div>`;
+              }).join("") || `<div class="muted">No police unit data provided.</div>`}
             </div>
           </div>
         </div>
-        <div class="panel">
+
+        <div class="section-label" style="margin-top:12px;">Role KPIs</div>
+        ${renderKpiStrip(sum.kpis)}
+        <div class="panel" style="margin-top:12px;">
           <div class="panel-head"><h2 class="panel-title">${ico("siren")} Police Incident Queue</h2><button class="btn btn-sm btn-teal" onclick="navigate('incidents')">Full Table</button></div>
           ${renderIncidentsTable(incs, 8)}
         </div>`;
@@ -1587,10 +1801,19 @@ async function renderActivePage() {
       }
     }
 
-    // 7. MOTORCYCLE RIDER HOME (Section 9A — Mobile-First)
+    // 7. MOTORCYCLE RIDER HOME (Section 9A — Mobile-First, map first)
     if (activePage === "rider_home") {
       const [sum, alerts] = await Promise.all([api("/ops/role-summary"), api(`/alerts?lang=${lang}`)]);
       const st = localStorage.getItem("eg_rider_status") || "online";
+      const alertList = Array.isArray(alerts) ? alerts : [];
+      const activeAlerts = alertList.filter(a => {
+        const state = String(a.status || "active").toLowerCase();
+        return !a.acknowledged && !["expired", "resolved", "cancelled", "inactive", "draft"].includes(state);
+      });
+      const alertLevel = highestRiskLevel(activeAlerts);
+      const alertLabel = activeAlerts.length ? labelize(alertLevel, "Unknown") : "No active warnings";
+      const networkLevel = ["online", "available"].includes(st) ? "green" : (st === "offline" ? "red" : "amber");
+      const networkLabel = labelize(st, "Not provided");
       ws.innerHTML = `
         <div class="status-strip">
           <div style="display:flex;align-items:center;gap:10px;">${ico("crash", 28)}<strong>Rider Network Status</strong></div>
@@ -1598,8 +1821,49 @@ async function renderActivePage() {
             ${["online", "available", "unavailable", "offline"].map(s => `<button class="toggle-pill ${st === s ? "active" : ""}" onclick="localStorage.setItem('eg_rider_status','${s}');renderActivePage()">${s.toUpperCase()}</button>`).join("")}
           </div>
         </div>
-        ${renderKpiStrip(sum.kpis)}
-        <div class="section-label">Quick Actions</div>
+
+        <div class="section-label">Rider Status</div>
+        <div class="grid-3">
+          <div id="rider-road-summary">${RiskCard({
+            title: "Road Status Now",
+            value: "Not provided",
+            statusLabel: "Not provided",
+            level: "unknown",
+            icon: "crash",
+            sub: "Awaiting road status from the existing map feed",
+            meta: "Road status placeholder until map data is available",
+            action: `<div class="ui-risk-placeholder muted">No road status field provided yet</div>`,
+          })}</div>
+          ${RiskCard({
+            title: "Nearby Warnings",
+            value: alertLabel,
+            statusLabel: activeAlerts.length ? labelize(alertLevel, "Unknown") : "Unknown",
+            level: alertLevel,
+            icon: "siren",
+            sub: `${activeAlerts.length} active warning${activeAlerts.length === 1 ? "" : "s"} · ${alertList.length} in feed`,
+            meta: `Updated ${esc(fmtMaybe(sum?.generated_at, "Update time not provided"))}`,
+            action: `<div class="ui-risk-actions">${StatusPill(activeAlerts.length ? labelize(alertLevel, "Unknown") : "Unknown", { tone: riskMeta(alertLevel).key, label: activeAlerts.length ? labelize(alertLevel, "Unknown") : "Unknown" })}<span class="muted">Colour paired with label</span></div>`,
+          })}
+          ${RiskCard({
+            title: "Rider Network",
+            value: networkLabel,
+            statusLabel: networkLabel,
+            level: networkLevel,
+            icon: "responder",
+            sub: "Local rider state — stored on this device",
+            meta: "Not a server availability API field",
+            action: `<div class="ui-risk-actions">${StatusPill(networkLabel, { tone: networkLevel, label: networkLabel })}<span class="muted">Colour paired with label</span></div>`,
+          })}
+        </div>
+
+        <div class="section-label" style="margin-top:12px;">Safe Routes Map</div>
+        <div class="panel">
+          <div class="panel-head"><h2 class="panel-title">${ico("map")} Road &amp; Hazard Map</h2>${mapControlsHtml()}</div>
+          ${mapLegendHtml()}
+          <div id="embed-map" class="map-box"></div>
+        </div>
+
+        <div class="section-label" style="margin-top:12px;">Quick Actions</div>
         <div class="quick-grid">
           <button class="quick-btn" onclick="quickReport('road_accident')">${ico("crash", 30)}<span>Crash</span></button>
           <button class="quick-btn" onclick="quickReport('flooding')">${ico("flood", 30)}<span>Flood</span></button>
@@ -1607,14 +1871,34 @@ async function renderActivePage() {
           <button class="quick-btn" onclick="quickReport('sensor_fault')">${ico("sensor", 30)}<span>Sensor Fault</span></button>
           <button class="quick-btn qb-red" onclick="openSosModal()">${ico("sos", 30)}<span>SOS</span></button>
         </div>
-        <div class="panel">
+
+        <div class="section-label" style="margin-top:12px;">Role KPIs</div>
+        ${renderKpiStrip(sum.kpis)}
+
+        <div class="panel" style="margin-top:12px;">
+          <div class="panel-head"><h2 class="panel-title">${ico("crash")} Road Corridor Status</h2><span class="muted">From existing map feed</span></div>
+          <div id="rider-road-status" class="sub-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
+            <div class="ui-risk-placeholder muted">Road status not provided by the current API call.</div>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-top:12px;">
           <div class="panel-head"><h2 class="panel-title">${ico("siren")} Nearby Road &amp; Hazard Alerts</h2><button class="btn btn-sm" onclick="navigate('map')">Safe Routes Map</button></div>
-          <div class="sub-grid">${alerts.slice(0, 4).map(a => `<div class="mini-card sev-${bandKey(a.risk_level)}">
-            <div class="mini-top"><strong>${esc(a.title)}</strong>${sevPill(a.risk_level)}</div>
-            <div class="muted">${esc(a.instructions)}</div>
-            <div>${a.acknowledged ? sevPill("acknowledged") : `<button class="btn btn-sm" onclick="ackAlert('${a.id}')">Acknowledge</button>`}</div>
-          </div>`).join("") || "<div class='muted'>No nearby alerts.</div>"}</div>
+          <div class="sub-grid">${alertList.slice(0, 4).map(a => RiskCard({
+            title: fmtMaybe(a.title, "Untitled alert"),
+            value: riskMeta(a.risk_level).label,
+            statusLabel: riskMeta(a.risk_level).label,
+            level: a.risk_level || "unknown",
+            icon: "siren",
+            sub: fmtMaybe(a.message, "No message provided."),
+            meta: `${labelize(a.category, "Category")} · ${labelize(a.status, "Status")} · Issued ${fmtMaybe(a.issued_at, "—")}`,
+            action: `<div class="ui-risk-action-text"><strong>Action:</strong> ${esc(fmtMaybe(a.instructions, "Not provided by the API"))}</div>
+              <div class="ui-risk-actions">
+                ${a.acknowledged ? StatusPill("Acknowledged", { tone: "green", label: "Acknowledged" }) : `<button class="btn btn-sm" onclick="ackAlert('${a.id}')">Acknowledge</button>`}
+              </div>`,
+          })).join("") || `<div class="muted">No nearby alerts.</div>`}</div>
         </div>`;
+      setTimeout(() => mountMap("embed-map", null, renderRiderRoadStatus), 40);
       return;
     }
 

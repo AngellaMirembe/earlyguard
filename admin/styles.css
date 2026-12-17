@@ -641,6 +641,10 @@ body.dark .drill-title strong { color:#FFD98A; }
 .ui-model-svg-wrap { width:100%; overflow:hidden; border:1px solid #E6EDF5; border-radius:10px; background:#fff; }
 .ui-model-svg { width:100%; height:auto; display:block; }
 
+.ui-hourly-bars { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px; box-shadow:var(--shadow-card); }
+.ui-hourly-svg-wrap { width:100%; overflow:hidden; border:1px solid #E6EDF5; border-radius:10px; background:#fff; }
+.ui-hourly-svg { width:100%; height:auto; display:block; }
+
 .ui-six-strip { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px; box-shadow:var(--shadow-card); }
 .ui-six-head { display:flex; justify-content:space-between; gap:10px; align-items:baseline; margin-bottom:10px; flex-wrap:wrap; }
 .ui-six-head strong { font-size:13px; color:var(--text); }
