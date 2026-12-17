@@ -562,6 +562,14 @@ tr:last-child td { border-bottom: none; }
 .ui-risk-sub { font-size:12px; color:var(--muted); }
 .ui-risk-meta { font-size:11px; }
 .ui-risk-action { margin-top:2px; }
+.ui-risk-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.ui-risk-action-text { font-size:12px; color:var(--muted); margin-bottom:6px; }
+.ui-risk-placeholder { font-size:11px; }
+.ui-risk-card .ui-capacity { background:transparent; border:0; box-shadow:none; padding:0; }
+.comm-action { font-size:12px; color:var(--muted); line-height:1.5; margin-bottom:8px; }
+.comm-sos { background:var(--red); color:#fff; border-color:var(--red); }
+.comm-sos:hover { background:#B91C1C; color:#fff; border-color:#B91C1C; }
+.comm-sos .ico { width:18px !important; height:18px !important; }
 
 .ui-six-strip { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px; box-shadow:var(--shadow-card); }
 .ui-six-head { display:flex; justify-content:space-between; gap:10px; align-items:baseline; margin-bottom:10px; flex-wrap:wrap; }
