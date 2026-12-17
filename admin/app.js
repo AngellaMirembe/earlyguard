@@ -775,7 +775,10 @@ function renderKpiStrip(kpis) {
   const list = kpis || [];
   const colsCls = list.length === 6 ? " cols-6" : (list.length === 4 ? " cols-4" : (list.length === 3 ? " cols-3" : ""));
   return `<div class="kpi-grid${colsCls}">${list.map(k => {
-    const sev = k.band === "red" ? "sev-red" : (k.band === "green" ? "sev-green" : "sev-amber");
+    const sensorTile = k.id === "sensors";
+    const sev = k.band === "red"
+      ? (sensorTile ? "sev-amber" : "sev-red")
+      : (k.band === "green" ? "sev-green" : "sev-amber");
     return `<div class="kpi-card ${sev}" onclick="navigate('${esc(k.tab || activePage)}')">
       <div class="kpi-lbl">${esc(k.label)}</div>
       <div class="kpi-num">${esc(k.value)}</div>
@@ -1455,8 +1458,8 @@ async function renderActivePage() {
         const verified = String(i.verification_status || "").toLowerCase() === "verified";
         return {
           label: fmtMaybe(i.location || i.code, "Sensor report"),
-          level: verified ? "red" : "amber",
-          statusLabel: verified ? "Fault verified" : "Awaiting review",
+          level: verified ? "amber" : "slate",
+          statusLabel: verified ? "Fault confirmed · maintenance" : "Awaiting review",
         };
       });
 
@@ -1511,9 +1514,9 @@ async function renderActivePage() {
 
         <div class="section-label" style="margin-top:12px;">Sensor Health</div>
         ${SensorDots(sensorFaults, {
-          title: "SensorDots Health Strip",
+          title: "Sensor Health Reports",
           note: sensorFaults.length
-            ? `${sensorFaults.length} sensor-fault report(s) in current feed · station status not provided`
+            ? `${sensorFaults.length} sensor-fault report(s) · maintenance signal, not emergency severity`
             : "No sensor-health field in current API calls"
         })}
 
