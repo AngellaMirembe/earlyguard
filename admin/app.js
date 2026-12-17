@@ -102,6 +102,220 @@ function barRow(lbl, val, pct, band = "amber") {
   return `<div class="bar-row"><div class="bar-head"><span class="muted">${esc(lbl)}</span><span>${esc(val)}</span></div><div class="bar-bg"><div class="bar-fill" style="width:${Math.max(5, Math.min(100, Math.round(pct || 10)))}%;background:${col};"></div></div></div>`;
 }
 
+// ---------------------------------------------------------------------------
+// Reusable UI components (inline SVG only; offline-safe; no external libs)
+// Use with existing risk colors. Always pair color with a text label.
+// Missing API fields should be passed as null/undefined to render placeholders.
+// ---------------------------------------------------------------------------
+const RISK_UI = {
+  red:    { key: "red",   label: "High",     color: "#D94D4D", soft: "#FDE8E8", text: "#B91C1C" },
+  amber:  { key: "amber", label: "Moderate", color: "#D99A38", soft: "#FFF7CC", text: "#7A5B00" },
+  green:  { key: "green", label: "Low",      color: "#269B70", soft: "#DEF7EC", text: "#166534" },
+  slate:  { key: "slate", label: "Unknown",  color: "#8A9BAF", soft: "#EEF2F6", text: "#475569" },
+};
+function riskMeta(level) {
+  const k = bandKey(level || "");
+  if (k === "red") return RISK_UI.red;
+  if (k === "green") return RISK_UI.green;
+  if (k === "amber") {
+    // distinguish unknown/empty from real moderate only when caller passes explicit unknown
+    const s = String(level || "").toLowerCase();
+    if (!s || /unknown|na|n\/a|none/.test(s)) return RISK_UI.slate;
+    return RISK_UI.amber;
+  }
+  return RISK_UI.slate;
+}
+function statusMeta(status) {
+  const s = String(status || "").toLowerCase();
+  if (/critical|danger|high|red|failed|offline|down|emergency|overdue/.test(s)) return { ...RISK_UI.red, label: labelize(status, "High") };
+  if (/moderate|medium|amber|orange|warning|watch|degraded|pending|busy|limited|low stock|delayed/.test(s)) return { ...RISK_UI.amber, label: labelize(status, "Moderate") };
+  if (/low|green|ok|good|normal|operational|available|active|verified|resolved|adequate|online|safe|ready/.test(s)) return { ...RISK_UI.green, label: labelize(status, "Low") };
+  return { ...RISK_UI.slate, label: labelize(status, "Unknown") };
+}
+function labelize(v, fallback) {
+  const s = String(v || "").trim();
+  if (!s) return fallback;
+  return s.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+}
+function fmtMaybe(v, fallback = "—") {
+  if (v === null || v === undefined || v === "") return fallback;
+  return String(v);
+}
+
+function StatusPill(status, opts = {}) {
+  const m = opts.tone ? riskMeta(opts.tone) : statusMeta(status);
+  const label = esc(opts.label || m.label || labelize(status, "Unknown"));
+  const icon = m.key === "red"
+    ? `<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M6 1.5 10.5 10H1.5L6 1.5Z" fill="currentColor"/></svg>`
+    : m.key === "amber"
+      ? `<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="currentColor"/></svg>`
+      : m.key === "green"
+        ? `<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2 6.2 4.8 9 10 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+        : `<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 3.6v2.8M6 7.8h.01" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`;
+  return `<span class="ui-status-pill ui-tone-${m.key}" title="${label}"><span class="ui-status-icon">${icon}</span><span>${label}</span></span>`;
+}
+
+function RiskCard({ title, value, level, sub, icon = "siren", meta, action } = {}) {
+  const m = riskMeta(level);
+  const label = labelize(level, m.label);
+  const safeTitle = esc(fmtMaybe(title, "Risk"));
+  const safeValue = esc(fmtMaybe(value, "—"));
+  const safeSub = esc(fmtMaybe(sub, "No data available"));
+  const metaHtml = meta ? `<div class="ui-risk-meta muted">${esc(meta)}</div>` : "";
+  const actionHtml = action ? `<div class="ui-risk-action">${action}</div>` : "";
+  return `<div class="ui-risk-card ui-tone-${m.key}" role="group" aria-label="${safeTitle} ${esc(label)}">
+    <div class="ui-risk-top">
+      <div class="ui-risk-icon">${ico(icon, 30)}</div>
+      <div class="ui-risk-head">
+        <div class="ui-risk-title muted">${safeTitle}</div>
+        <div class="ui-risk-value">${safeValue}</div>
+      </div>
+      ${StatusPill(label, { tone: m.key, label })}
+    </div>
+    <div class="ui-risk-sub">${safeSub}</div>
+    ${metaHtml}
+    ${actionHtml}
+  </div>`;
+}
+
+function SixHourStrip(items = [], opts = {}) {
+  const slots = Array.from({ length: 6 }, (_, i) => items[i] || null);
+  const title = esc(fmtMaybe(opts.title, "Next 6 hours"));
+  const note = esc(fmtMaybe(opts.note, "Forecast updates when available"));
+  return `<div class="ui-six-strip">
+    <div class="ui-six-head"><strong>${title}</strong><span class="muted">${note}</span></div>
+    <div class="ui-six-grid">${slots.map((it, i) => {
+      const raw = it || {};
+      const m = riskMeta(raw.level || raw.band || raw.status || "");
+      const hour = esc(fmtMaybe(raw.label || raw.hour || raw.time, `+${i + 1}h`));
+      const val = esc(fmtMaybe(raw.value ?? raw.rainfall ?? raw.risk, "—"));
+      const lbl = esc(labelize(raw.levelLabel || raw.level || raw.band || raw.status, raw.level ? m.label : "No data"));
+      return `<div class="ui-six-cell ui-tone-${m.key}" title="${hour}: ${lbl}">
+        <div class="ui-six-time">${hour}</div>
+        <div class="ui-six-bar"><span style="height:${it ? 100 : 28}%;background:${m.color};"></span></div>
+        <div class="ui-six-val">${val}</div>
+        <div class="ui-six-lbl" style="color:${m.text};">${lbl}</div>
+      </div>`;
+    }).join("")}</div>
+  </div>`;
+}
+
+function CapacityBar({ label, used, total, unit = "", level, showPercent = true } = {}) {
+  const hasNums = Number.isFinite(Number(used)) && Number.isFinite(Number(total)) && Number(total) > 0;
+  const pct = hasNums ? Math.max(0, Math.min(100, (Number(used) / Number(total)) * 100)) : null;
+  const derived = pct == null ? "" : (pct >= 90 ? "red" : (pct >= 65 ? "amber" : "green"));
+  const m = riskMeta(level || derived || "unknown");
+  const pctLabel = pct == null ? "No data" : `${Math.round(pct)}%`;
+  const valueLabel = hasNums ? `${fmtMaybe(used, "—")}/${fmtMaybe(total, "—")}${unit ? ` ${unit}` : ""}` : "Not available";
+  return `<div class="ui-capacity">
+    <div class="ui-capacity-head">
+      <span class="ui-capacity-label">${esc(fmtMaybe(label, "Capacity"))}</span>
+      <span class="ui-capacity-value">${esc(valueLabel)}${showPercent ? ` · ${esc(pctLabel)}` : ""}</span>
+    </div>
+    <div class="ui-capacity-track" aria-label="${esc(fmtMaybe(label, "Capacity"))} ${esc(pctLabel)} ${esc(m.label)}">
+      <div class="ui-capacity-fill ui-tone-${m.key}" style="width:${pct == null ? 0 : pct}%;background:${m.color};"></div>
+    </div>
+    <div class="ui-capacity-foot">${StatusPill(m.label, { tone: m.key, label: m.label })}<span class="muted">${pct == null ? "Awaiting data" : "Colour paired with label"}</span></div>
+  </div>`;
+}
+
+function SensorDots(sensors = [], opts = {}) {
+  const list = Array.isArray(sensors) ? sensors : [];
+  const title = esc(fmtMaybe(opts.title, "Sensors"));
+  const items = list.length ? list : [{ label: "No sensors", status: "unknown" }];
+  const summary = { red: 0, amber: 0, green: 0, slate: 0 };
+  items.forEach(s => { summary[(statusMeta(s.status || s.level).key)]++; });
+  return `<div class="ui-sensor-dots">
+    <div class="ui-sensor-head">
+      <strong>${title}</strong>
+      <span class="muted">${list.length ? `${list.length} sensor${list.length === 1 ? "" : "s"}` : "No data available"}</span>
+    </div>
+    <div class="ui-sensor-grid">${items.map(s => {
+      const m = statusMeta(s.status || s.level || "unknown");
+      const name = esc(fmtMaybe(s.label || s.name || s.id, "Sensor"));
+      const st = esc(fmtMaybe(s.statusLabel || s.status || s.level, "Unknown"));
+      return `<div class="ui-sensor-item" title="${name}: ${st}">
+        <span class="ui-sensor-dot" style="background:${m.color};"></span>
+        <span class="ui-sensor-name">${name}</span>
+        <span class="ui-sensor-state" style="color:${m.text};">${st}</span>
+      </div>`;
+    }).join("")}</div>
+    <div class="ui-sensor-legend">
+      <span><i style="background:${RISK_UI.green.color}"></i>Low/OK (${summary.green})</span>
+      <span><i style="background:${RISK_UI.amber.color}"></i>Moderate/Warning (${summary.amber})</span>
+      <span><i style="background:${RISK_UI.red.color}"></i>High/Critical (${summary.red})</span>
+      <span><i style="background:${RISK_UI.slate.color}"></i>Unknown (${summary.slate})</span>
+    </div>
+  </div>`;
+}
+
+function ForecastChart({ title, points = [], range = [], threshold, unit = "", labels = [], yLabel = "" } = {}) {
+  const W = 640, H = 240, pad = { t: 18, r: 20, b: 34, l: 42 };
+  const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+  const vals = [];
+  points.forEach(p => { const v = Number(p?.value ?? p?.y ?? p); if (Number.isFinite(v)) vals.push(v); });
+  range.forEach(r => { const lo = Number(r?.low ?? r?.min); const hi = Number(r?.high ?? r?.max); if (Number.isFinite(lo)) vals.push(lo); if (Number.isFinite(hi)) vals.push(hi); });
+  const th = Number(threshold);
+  if (Number.isFinite(th)) vals.push(th);
+  const hasData = vals.length > 0;
+  const minV = hasData ? Math.min(...vals, 0) : 0;
+  const maxV = hasData ? Math.max(...vals, 1) : 1;
+  const span = (maxV - minV) || 1;
+  const yMax = maxV + span * 0.15;
+  const yMin = Math.min(0, minV - span * 0.05);
+  const ySpan = (yMax - yMin) || 1;
+  const xFor = (i, n) => pad.l + (n <= 1 ? iw / 2 : (i * iw / (n - 1)));
+  const yFor = (v) => pad.t + ih - ((v - yMin) / ySpan) * ih;
+  const n = Math.max(points.length, range.length, labels.length, 6);
+  const pts = Array.from({ length: points.length || 0 }, (_, i) => {
+    const v = Number(points[i]?.value ?? points[i]?.y ?? points[i]);
+    return Number.isFinite(v) ? { x: xFor(i, Math.max(points.length, 2)), y: yFor(v), v, label: points[i]?.label || labels[i] || `T${i + 1}` } : null;
+  }).filter(Boolean);
+  const rng = Array.from({ length: range.length || 0 }, (_, i) => {
+    const lo = Number(range[i]?.low ?? range[i]?.min); const hi = Number(range[i]?.high ?? range[i]?.max);
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return null;
+    return { x: xFor(i, Math.max(range.length, 2)), lo: yFor(lo), hi: yFor(hi), label: range[i]?.label || labels[i] || `T${i + 1}` };
+  }).filter(Boolean);
+  const lineD = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
+  const areaD = rng.length > 1
+    ? `M ${rng[0].x.toFixed(1)} ${rng[0].hi.toFixed(1)} ` + rng.slice(1).map(p => `L ${p.x.toFixed(1)} ${p.hi.toFixed(1)}`).join(" ") + ` L ${rng[rng.length - 1].x.toFixed(1)} ${rng[rng.length - 1].lo.toFixed(1)} ` + rng.slice(0, -1).reverse().map(p => `L ${p.x.toFixed(1)} ${p.lo.toFixed(1)}`).join(" ") + " Z"
+    : "";
+  const thY = Number.isFinite(th) ? yFor(th) : null;
+  const gridVals = [0, 0.25, 0.5, 0.75, 1].map(t => yMin + ySpan * t);
+  const axisLabels = (labels.length ? labels : Array.from({ length: n }, (_, i) => points[i]?.label || range[i]?.label || `+${i + 1}h`)).slice(0, n);
+  const last = pts.length ? pts[pts.length - 1].v : null;
+  const status = !hasData ? "unknown" : (Number.isFinite(th) && last != null ? (last >= th ? "red" : (last >= th * 0.7 ? "amber" : "green")) : "green");
+  const m = riskMeta(status);
+  return `<div class="ui-forecast-chart">
+    <div class="ui-forecast-head">
+      <div><strong>${esc(fmtMaybe(title, "Forecast"))}</strong><div class="muted">${hasData ? `Latest: ${esc(fmtMaybe(last, "—"))}${unit ? ` ${esc(unit)}` : ""}` : "No forecast data available"}</div></div>
+      <div class="ui-forecast-badges">${StatusPill(m.label, { tone: m.key, label: m.label })}${Number.isFinite(th) ? `<span class="ui-threshold-badge"><svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M1 6h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 1.5"/></svg>Threshold ${esc(th)}${unit ? ` ${esc(unit)}` : ""}</span>` : ""}</div>
+    </div>
+    <div class="ui-forecast-svg-wrap">
+      <svg class="ui-forecast-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(fmtMaybe(title, "Forecast chart"))}">
+        <rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="#FCFDFE"/>
+        ${gridVals.map(gv => { const y = yFor(gv); return `<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${W - pad.r}" y2="${y.toFixed(1)}" stroke="#E6EDF5" stroke-width="1"/>`; }).join("")}
+        ${gridVals.map(gv => { const y = yFor(gv); return `<text x="${pad.l - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#7A8CA1">${esc((Math.round(gv * 10) / 10).toString())}</text>`; }).join("")}
+        ${areaD ? `<path d="${areaD}" fill="#11998E" fill-opacity="0.16" stroke="none"></path>` : ""}
+        ${areaD ? `<path d="${rng.map((p,i)=>`${i===0?"M":"L"} ${p.x.toFixed(1)} ${p.hi.toFixed(1)}`).join(" ")}" fill="none" stroke="#8BCFC8" stroke-width="1" stroke-dasharray="3 3"/>` : ""}
+        ${areaD ? `<path d="${rng.map((p,i)=>`${i===0?"M":"L"} ${p.x.toFixed(1)} ${p.lo.toFixed(1)}`).join(" ")}" fill="none" stroke="#8BCFC8" stroke-width="1" stroke-dasharray="3 3"/>` : ""}
+        ${thY != null ? `<line x1="${pad.l}" y1="${thY.toFixed(1)}" x2="${W - pad.r}" y2="${thY.toFixed(1)}" stroke="#D94D4D" stroke-width="1.6" stroke-dasharray="6 4"/>` : ""}
+        ${thY != null ? `<text x="${W - pad.r}" y="${Math.max(pad.t + 10, thY - 6).toFixed(1)}" text-anchor="end" font-size="10" fill="#B91C1C">Threshold ${esc(th)}${unit ? ` ${esc(unit)}` : ""}</text>` : ""}
+        ${lineD ? `<path d="${lineD}" fill="none" stroke="#123B62" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>` : ""}
+        ${pts.map(p => `<g><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5" fill="#fff" stroke="#123B62" stroke-width="1.8"/><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="1.2" fill="#123B62"/></g>`).join("")}
+        ${axisLabels.map((lab, i) => { const x = xFor(i, Math.max(axisLabels.length, 2)); return `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#7A8CA1">${esc(fmtMaybe(lab, ""))}</text>`; }).join("")}
+        ${!hasData ? `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="13" fill="#7A8CA1">No forecast data available</text>` : ""}
+      </svg>
+    </div>
+    <div class="ui-forecast-legend">
+      <span><i class="ui-legend-line" style="background:#123B62"></i>Forecast line</span>
+      <span><i class="ui-legend-swatch" style="background:#11998E"></i>Range</span>
+      <span><i class="ui-legend-dash" style="border-color:#D94D4D"></i>Threshold (labelled)</span>
+      ${yLabel ? `<span class="muted">${esc(yLabel)}</span>` : ""}
+    </div>
+  </div>`;
+}
+
 function toast(title, body, red = false) {
   const st = document.getElementById("toast-stack");
   if (!st) return;
