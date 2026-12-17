@@ -571,6 +571,18 @@ tr:last-child td { border-bottom: none; }
 .comm-sos:hover { background:#B91C1C; color:#fff; border-color:#B91C1C; }
 .comm-sos .ico { width:18px !important; height:18px !important; }
 
+.ui-countdown-card .ui-risk-value { font-size:28px; line-height:1; }
+.ui-countdown-ring { width:44px; height:44px; flex-shrink:0; }
+.ui-stepper { border:1px solid var(--border); border-radius:10px; padding:10px; background:#FBFCFE; }
+.ui-stepper-row { display:flex; align-items:flex-start; gap:8px; overflow-x:auto; padding-bottom:2px; }
+.ui-step { display:flex; flex-direction:column; align-items:center; gap:6px; min-width:72px; }
+.ui-step-mark { width:28px; height:28px; border-radius:999px; border:1px solid var(--border); display:flex; align-items:center; justify-content:center; }
+.ui-step-label { font-size:10.5px; color:var(--muted); text-align:center; line-height:1.2; font-weight:700; }
+.ui-step.active .ui-step-label { color:var(--text); }
+.ui-step.done .ui-step-label { color:#166534; }
+.ui-step-line { flex:1; min-width:18px; height:2px; background:#DCE4EE; margin-top:13px; border-radius:99px; }
+.ui-step-line.done { background:#269B70; }
+
 .ui-six-strip { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px; box-shadow:var(--shadow-card); }
 .ui-six-head { display:flex; justify-content:space-between; gap:10px; align-items:baseline; margin-bottom:10px; flex-wrap:wrap; }
 .ui-six-head strong { font-size:13px; color:var(--text); }

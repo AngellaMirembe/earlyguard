@@ -1090,6 +1090,27 @@ async function renderActivePage() {
     if (activePage === "resp_home") {
       const [sum, assigns] = await Promise.all([api("/ops/role-summary"), api("/responders/assignments")]);
       const cur = assigns.find(a => !["resolved", "rejected"].includes(a.status));
+      const cc = document.getElementById("country-select")?.value || "UG";
+      const riskRank = { red: 3, amber: 2, green: 1, slate: 0 };
+      const villages = (COUNTRY_POINTS[cc] || COUNTRY_POINTS.UG || [])
+        .map(p => ({ ...p, rk: riskBandKey(p.b) }))
+        .sort((a, b) => (riskRank[b.rk] || 0) - (riskRank[a.rk] || 0));
+      const topRisk = villages[0]?.rk || "unknown";
+      const topRiskLabel = labelize(topRisk === "unknown" ? "unknown" : topRisk, "Unknown");
+      const etaMin = cur?.eta_minutes ?? null;
+      const countdownValue = etaMin != null ? `${etaMin} min` : "—";
+      const countdownLabel = etaMin != null
+        ? `ETA to current assignment (${fmtMaybe(cur?.incident?.incident_code, "assignment")})`
+        : `No ETA available — highest local risk: ${topRiskLabel}`;
+      const countdownLevel = cur?.incident?.severity || topRisk;
+      const steps = [
+        { key: "assigned", label: "Assigned" },
+        { key: "acknowledged", label: "Accepted" },
+        { key: "en_route", label: "En Route" },
+        { key: "on_scene", label: "On Scene" },
+        { key: "resolved", label: "Resolved" },
+      ];
+
       ws.innerHTML = `
         <div class="status-strip">
           <div style="display:flex;align-items:center;gap:10px;">${ico("responder", 28)}<strong>Field Duty Status</strong></div>
@@ -1097,26 +1118,61 @@ async function renderActivePage() {
             ${["available", "on_assignment", "en_route", "on_scene", "unavailable"].map(s => `<button class="toggle-pill" onclick="setResponderDuty('${s}')">${s.replace(/_/g, " ").toUpperCase()}</button>`).join("")}
           </div>
         </div>
-        ${renderKpiStrip(sum.kpis)}
+
+        <div class="grid-2">
+          ${CountdownCard({
+            title: "Countdown to High Level / ETA",
+            value: countdownValue,
+            label: countdownLabel,
+            level: countdownLevel,
+            note: etaMin != null ? "ETA from current assignment." : "Forecast countdown not provided by the API. Showing risk-level placeholder."
+          })}
+          ${SixHourStrip([], { title: "Next 6 Hours", note: "Forecast data not provided — awaiting feed" })}
+        </div>
+
         <div class="panel">
-          <div class="panel-head"><h2 class="panel-title">${ico("responder")} Current Active Assignment</h2>${cur ? sevPill(cur.status) : sevPill("available")}</div>
-          ${cur ? `<div class="mini-card sev-red">
-            <div class="mini-top">
-              <strong>${esc(cur.incident?.incident_code)} · ${esc(String(cur.incident?.incident_type || "").replace(/_/g, " ").toUpperCase())}</strong>
-              ${sevPill(cur.incident?.severity)}
+          <div class="panel-head"><h2 class="panel-title">${ico("map")} Villages at Risk (in order)</h2><span class="muted">Reference locations · ${esc((COUNTRY_FOCUS[cc] || COUNTRY_FOCUS.UG).name)}</span></div>
+          <div class="sub-grid">${villages.map((v, i) => {
+            const m = riskMeta(v.rk);
+            return `<div class="mini-card sev-${v.rk}">
+              <div class="mini-top">
+                <strong>${i + 1}. ${esc(v.name)}</strong>
+                ${StatusPill(m.label, { tone: m.key, label: m.label })}
+              </div>
+              <div class="muted">${esc(hazardLabel(v.type))} · ${esc(fmtMaybe(v.detail, "Details not provided"))}</div>
+            </div>`;
+          }).join("") || `<div class="muted">No village risk data available.</div>`}</div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2 class="panel-title">${ico("responder")} Current Assignment</h2>${cur ? sevPill(cur.status) : sevPill("available")}</div>
+          ${cur ? `
+            ${StatusStepper({ title: "Assignment Progress", current: cur.status, steps })}
+            <div class="ui-risk-card ui-tone-${riskBandKey(cur.incident?.severity || "amber")}" style="margin-top:10px;">
+              <div class="ui-risk-top">
+                <div class="ui-risk-icon">${ico("sos", 30)}</div>
+                <div class="ui-risk-head">
+                  <div class="ui-risk-title muted">${esc(fmtMaybe(cur.incident?.incident_code, "Incident"))}</div>
+                  <div class="ui-risk-value" style="font-size:16px;">${esc(String(cur.incident?.incident_type || "Assignment").replace(/_/g, " ").toUpperCase())}</div>
+                  <div class="ui-risk-sub">${esc(fmtMaybe(cur.incident?.location_label, "Location not provided"))} · ETA ${esc(fmtMaybe(cur.eta_minutes, "—"))} min</div>
+                </div>
+                ${StatusPill(cur.incident?.severity || "unknown", { tone: riskBandKey(cur.incident?.severity || "unknown"), label: labelize(cur.incident?.severity, "Unknown") })}
+              </div>
+              <div class="ui-risk-meta muted">Victim: ${esc(fmtMaybe(cur.incident?.victim_name, "Unknown"))} (${esc(fmtMaybe(cur.incident?.victim_phone, "Not provided"))})</div>
+              <div class="ui-risk-sub">${esc(fmtMaybe(cur.incident?.description, "No description provided."))}</div>
+              <div class="ui-risk-actions" style="margin-top:8px;">
+                <button class="btn btn-sm btn-teal" onclick="setAssignStatus('${cur.id}','acknowledged')">Accept</button>
+                <button class="btn btn-sm btn-navy" onclick="setAssignStatus('${cur.id}','en_route')">En Route</button>
+                <button class="btn btn-sm btn-blue" onclick="setAssignStatus('${cur.id}','on_scene')">Arrived On Scene</button>
+                <button class="btn btn-sm btn-teal" onclick="setAssignStatus('${cur.id}','resolved')">Complete Mission</button>
+                <button class="btn btn-sm btn-red" onclick="setAssignStatus('${cur.id}','rejected')">Reject</button>
+                <a class="btn btn-sm" target="_blank" href="https://www.openstreetmap.org/?mlat=${cur.incident?.lat}&mlon=${cur.incident?.lng}#map=15/${cur.incident?.lat}/${cur.incident?.lng}" style="text-decoration:none;">Navigate</a>
+              </div>
             </div>
-            <div class="muted">Location: <strong>${esc(cur.incident?.location_label || "GPS")}</strong> (${cur.incident?.lat}, ${cur.incident?.lng}) · ETA: ${cur.eta_minutes || 10} min</div>
-            <div class="muted">Victim: ${esc(cur.incident?.victim_name || "Unknown")} (${esc(cur.incident?.victim_phone || "—")})</div>
-            <div style="font-size:12.5px;">${esc(cur.incident?.description || "")}</div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
-              <button class="btn btn-sm btn-teal" onclick="setAssignStatus('${cur.id}','acknowledged')">Accept</button>
-              <button class="btn btn-sm btn-navy" onclick="setAssignStatus('${cur.id}','en_route')">En Route</button>
-              <button class="btn btn-sm btn-blue" onclick="setAssignStatus('${cur.id}','on_scene')">Arrived On Scene</button>
-              <button class="btn btn-sm btn-teal" onclick="setAssignStatus('${cur.id}','resolved')">Complete Mission</button>
-              <button class="btn btn-sm btn-red" onclick="setAssignStatus('${cur.id}','rejected')">Reject</button>
-              <a class="btn btn-sm" target="_blank" href="https://www.openstreetmap.org/?mlat=${cur.incident?.lat}&mlon=${cur.incident?.lng}#map=15/${cur.incident?.lat}/${cur.incident?.lng}" style="text-decoration:none;">Navigate</a>
-            </div>
-          </div>` : `<div class="muted">No active mission assigned. Unit ready for automatic dispatch.</div>`}
+          ` : `
+            ${StatusStepper({ title: "Assignment Progress", current: "", steps })}
+            <div class="muted" style="margin-top:10px;">No active mission assigned. Unit ready for automatic dispatch.</div>
+          `}
         </div>`;
       return;
     }
